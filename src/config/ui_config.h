@@ -6,10 +6,13 @@
 #define DISPLAY_WIDTH           960
 #define DISPLAY_HEIGHT          540
 
-// Frontlight Default & 5% Increment Settings (0 = off to save battery)
+// Frontlight Default, 5% Steps & 3 Configurable Presets
 #define DEFAULT_FRONTLIGHT      0
 #define FRONTLIGHT_STEP_PCT     5
-#define FRONTLIGHT_DEFAULT_ON_PCT 50
+#define LIGHT_PRESET_COUNT      3
+#define DEFAULT_LIGHT_PRESET_1  25
+#define DEFAULT_LIGHT_PRESET_2  55
+#define DEFAULT_LIGHT_PRESET_3  90
 #define FRONTLIGHT_BAR_LOW_MAX  35
 #define FRONTLIGHT_BAR_MED_MAX  70
 
@@ -99,21 +102,31 @@ static const int32_t UI_BR_TAB_BOUNDS[] = {0, 185, 375, 575, 775, 960};
 // Browser Settings Tab Layout
 #define UI_SET_LIGHT_BOX_Y      68
 #define UI_SET_LIGHT_BOX_H      184
+#define UI_SET_SLOT_Y           76
+#define UI_SET_SLOT_H           40
+#define UI_SET_SLOT0_X          40
+#define UI_SET_SLOT0_W          185
+#define UI_SET_SLOT1_X          240
+#define UI_SET_SLOT1_W          215
+#define UI_SET_SLOT2_X          470
+#define UI_SET_SLOT2_W          215
+#define UI_SET_SLOT3_X          700
+#define UI_SET_SLOT3_W          220
 #define UI_SET_BAR_X            60
-#define UI_SET_BAR_Y            114
+#define UI_SET_BAR_Y            128
 #define UI_SET_BAR_W            840
-#define UI_SET_BAR_H            40
+#define UI_SET_BAR_H            38
 #define UI_SET_BAR_STEPS        20
-#define UI_SET_STEP_BTN_Y       174
+#define UI_SET_STEP_BTN_Y       180
 #define UI_SET_STEP_BTN_H       56
-#define UI_SET_BTN_OFF_X        60
-#define UI_SET_BTN_OFF_W        185
-#define UI_SET_BTN_DEC_X        265
+#define UI_SET_BTN_DEC_X        60
 #define UI_SET_BTN_DEC_W        205
-#define UI_SET_BTN_INC_X        490
+#define UI_SET_BTN_INC_X        285
 #define UI_SET_BTN_INC_W        205
-#define UI_SET_BTN_MAX_X        715
+#define UI_SET_BTN_MAX_X        510
 #define UI_SET_BTN_MAX_W        185
+#define UI_SET_BTN_RST_X        715
+#define UI_SET_BTN_RST_W        185
 
 #define UI_SET_SLEEP_BOX_Y      266
 #define UI_SET_SLEEP_BOX_H      90

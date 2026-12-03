@@ -30,6 +30,7 @@ static StatusBarContext buildStatusBarCtx(bool sleeping) {
     ctx.isSD = Queue.isSDCard();
     ctx.playlistName = Queue.getActivePlaylistName();
     ctx.frontlight = Power.getFrontlight();
+    ctx.lightSlot = Power.getActiveLightSlot();
     ctx.sleepEnabled = sleepEnabled;
     ctx.sleeping = sleeping;
     ctx.power = Power.readPowerStatus();
@@ -115,13 +116,9 @@ static void rebootToLauncher() {
     ESP.restart();
 }
 
-static void toggleFrontlightOnOff() {
-    if (Power.getFrontlightPercent() > 0) {
-        Storage.saveLastOnLightPct(Power.getFrontlightPercent());
-        Power.setFrontlightPercent(0);
-    } else {
-        Power.setFrontlightPercent(Storage.loadLastOnLightPct());
-    }
+static void cycleFrontlightPreset() {
+    const uint8_t nextSlot = Power.cycleLightSlot();
+    Storage.saveLightSlot(nextSlot);
     Storage.saveFrontlight(Power.getFrontlight());
     if (viewingBarcode) refreshActiveBarcode();
 }
@@ -175,7 +172,7 @@ static void handleTouchInput() {
         Browser.open(TAB_LIBRARY);
         refreshBrowser();
     } else if (action == TOUCH_LIGHT) {
-        toggleFrontlightOnOff();
+        cycleFrontlightPreset();
     } else if (action == TOUCH_SLEEP) {
         sleepEnabled = !sleepEnabled;
         Storage.saveSleepEnabled(sleepEnabled);
@@ -191,7 +188,22 @@ void setup() {
     Storage.begin();
 
     sleepEnabled = Storage.loadSleepEnabled();
-    Power.setFrontlight(Storage.loadFrontlight());
+    uint8_t presets[LIGHT_PRESET_COUNT];
+    Storage.loadLightPresets(presets);
+    Power.setLightPresets(presets);
+
+    const uint8_t savedSlot = Storage.loadLightSlot();
+    const uint8_t savedPwm = Storage.loadFrontlight();
+    if (savedPwm == 0) {
+        Power.selectLightSlot(0);
+    } else if (savedSlot >= 1 && savedSlot <= LIGHT_PRESET_COUNT) {
+        Power.selectLightSlot(savedSlot);
+        if (Power.getFrontlight() != savedPwm) {
+            Power.setFrontlight(savedPwm);
+        }
+    } else {
+        Power.setFrontlight(savedPwm);
+    }
     Queue.begin();
     Touch.begin();
 

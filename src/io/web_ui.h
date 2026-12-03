@@ -200,15 +200,24 @@ input[type="range"] { width: 100%; accent-color: var(--accent); min-height: 32px
   </label>
   <div class="field">
     <label for="lightRange">Frontlight Brightness: <span id="lightPctText">0%</span></label>
+    <div class="scan-list" id="lightSlotBtns" style="margin:4px 0 8px;">
+      <button type="button" class="chip" data-slot="0" id="slotBtn0">Off</button>
+      <button type="button" class="chip" data-slot="1" id="slotBtn1">Low 25%</button>
+      <button type="button" class="chip" data-slot="2" id="slotBtn2">Med 55%</button>
+      <button type="button" class="chip" data-slot="3" id="slotBtn3">High 90%</button>
+    </div>
     <input type="range" id="lightRange" min="0" max="100" step="5" value="0">
     <div class="scan-list" style="margin-top:6px;">
       <button type="button" class="chip" id="lightDecBtn">-5%</button>
       <button type="button" class="chip" id="lightIncBtn">+5%</button>
-      <button type="button" class="chip" data-lightpct="0">Off</button>
-      <button type="button" class="chip" data-lightpct="25">25%</button>
-      <button type="button" class="chip" data-lightpct="50">50%</button>
-      <button type="button" class="chip" data-lightpct="75">75%</button>
-      <button type="button" class="chip" data-lightpct="100">100%</button>
+    </div>
+  </div>
+  <div class="field">
+    <label>Sun-Button Presets (5% steps)</label>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+      <div><label for="preset1Sel">Low</label><select id="preset1Sel"></select></div>
+      <div><label for="preset2Sel">Med</label><select id="preset2Sel"></select></div>
+      <div><label for="preset3Sel">High</label><select id="preset3Sel"></select></div>
     </div>
   </div>
   <div class="dlg-footer">
@@ -546,11 +555,42 @@ function pwmToPct5(pwm) {
 function pctToPwm(pct) {
   return Math.min(255, Math.max(0, Math.round((Number(pct || 0) * 255) / 100)));
 }
+const pctOpts = Array.from({length: 20}, (_, i) => {
+  const v = (i + 1) * 5;
+  return `<option value="${v}">${v}%</option>`;
+}).join('');
+for (const id of ['preset1Sel', 'preset2Sel', 'preset3Sel']) {
+  document.getElementById(id).innerHTML = pctOpts;
+}
+function renderSettingsLight(st) {
+  const presets = st.lightPresets || [25, 55, 90];
+  const slot = Number(st.lightSlot || 0);
+  const pct = pwmToPct5(st.frontlight);
+  document.getElementById('lightRange').value = pct;
+  document.getElementById('lightPctText').textContent = pct + '%';
+  document.getElementById('slotBtn1').textContent = `Low ${presets[0]}%`;
+  document.getElementById('slotBtn2').textContent = `Med ${presets[1]}%`;
+  document.getElementById('slotBtn3').textContent = `High ${presets[2]}%`;
+  for (let s = 0; s <= 3; s++) {
+    document.getElementById('slotBtn' + s).classList.toggle('btn-primary', slot === s);
+  }
+  document.getElementById('preset1Sel').value = String(presets[0]);
+  document.getElementById('preset2Sel').value = String(presets[1]);
+  document.getElementById('preset3Sel').value = String(presets[2]);
+}
 async function setLightPct(pct, save) {
   const p = Math.min(100, Math.max(0, Math.round(pct / 5) * 5));
   document.getElementById('lightRange').value = p;
   document.getElementById('lightPctText').textContent = p + '%';
-  if (save) await api('/api/settings', { frontlight: pctToPwm(p) });
+  if (save) renderSettingsLight(await api('/api/settings', { frontlight: pctToPwm(p) }));
+}
+async function savePresetsFromUi() {
+  const presets = [
+    Number(document.getElementById('preset1Sel').value),
+    Number(document.getElementById('preset2Sel').value),
+    Number(document.getElementById('preset3Sel').value)
+  ];
+  renderSettingsLight(await api('/api/settings', { lightPresets: presets }));
 }
 document.getElementById('openSettingsBtn').addEventListener('click', async () => {
   settingsDlg.showModal();
@@ -558,7 +598,7 @@ document.getElementById('openSettingsBtn').addEventListener('click', async () =>
   document.getElementById('deviceInfoBox').innerHTML =
     `<strong>Device:</strong> ${esc(st.deviceName)}<br><strong>MAC:</strong> ${esc(st.mac)}<br><strong>Power:</strong> ${esc(st.battery)}`;
   document.getElementById('sleepEnToggle').checked = !!st.sleepEnabled;
-  await setLightPct(pwmToPct5(st.frontlight), false);
+  renderSettingsLight(st);
 });
 document.getElementById('closeSettingsBtn').addEventListener('click', () => settingsDlg.close());
 document.getElementById('sleepEnToggle').addEventListener('change', async (e) => {
@@ -569,10 +609,13 @@ document.getElementById('lightRange').addEventListener('input', (e) => setLightP
 document.getElementById('lightRange').addEventListener('change', (e) => setLightPct(Number(e.target.value), true));
 document.getElementById('lightDecBtn').addEventListener('click', () => setLightPct(Number(document.getElementById('lightRange').value) - 5, true));
 document.getElementById('lightIncBtn').addEventListener('click', () => setLightPct(Number(document.getElementById('lightRange').value) + 5, true));
-document.getElementById('settingsDialog').addEventListener('click', async (e) => {
-  const b = e.target.closest('button[data-lightpct]');
-  if (b) await setLightPct(Number(b.dataset.lightpct), true);
+document.getElementById('lightSlotBtns').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-slot]');
+  if (b) renderSettingsLight(await api('/api/settings', { lightSlot: Number(b.dataset.slot) }));
 });
+for (const id of ['preset1Sel', 'preset2Sel', 'preset3Sel']) {
+  document.getElementById(id).addEventListener('change', savePresetsFromUi);
+}
 
 document.getElementById('clearQueueBtn').addEventListener('click', async () => {
   if (confirm('Clear active queue? (Barcodes remain in your Library)')) {

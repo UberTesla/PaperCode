@@ -24,6 +24,8 @@ struct BrowserViewState {
     int confirmDeleteIdx;
     bool sleepEnabled;
     uint8_t lightPct;
+    uint8_t lightSlot;
+    uint8_t lightPresets[LIGHT_PRESET_COUNT];
     PowerStatus power;
 };
 

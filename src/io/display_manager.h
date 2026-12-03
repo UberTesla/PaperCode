@@ -13,6 +13,7 @@ struct StatusBarContext {
     String connBadge;
     bool connInverted;
     uint8_t frontlight;
+    uint8_t lightSlot;
     bool sleepEnabled;
     bool sleeping;
     PowerStatus power;

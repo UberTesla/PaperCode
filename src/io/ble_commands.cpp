@@ -165,6 +165,11 @@ void BleManager::sendQueueResponse() {
     doc["chargeState"] = static_cast<int>(ps.chargeState);
     doc["sleepEnabled"] = Storage.loadSleepEnabled();
     doc["frontlight"] = Power.getFrontlight();
+    doc["lightSlot"] = Power.getActiveLightSlot();
+    JsonArray lpArr = doc["lightPresets"].to<JsonArray>();
+    for (size_t i = 0; i < LIGHT_PRESET_COUNT; i++) {
+        lpArr.add(Power.getLightPreset(i));
+    }
 
     String out;
     serializeJson(doc, out);

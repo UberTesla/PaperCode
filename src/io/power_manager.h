@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include "../config/ui_config.h"
 
 enum ChargeState {
     CHARGE_NONE = 0,
@@ -31,6 +32,14 @@ public:
     uint8_t getFrontlightPercent() const { return _frontlightPct; }
     uint8_t stepFrontlightPercent(int deltaPct);
 
+    void setLightPresets(const uint8_t presets[LIGHT_PRESET_COUNT]);
+    uint8_t getLightPreset(size_t idx) const;
+    void setLightPreset(size_t idx, uint8_t pct);
+    void resetLightPresets();
+    uint8_t getActiveLightSlot() const { return _activeSlot; }
+    uint8_t selectLightSlot(uint8_t slot);
+    uint8_t cycleLightSlot();
+
     PowerStatus readPowerStatus();
     String formatBatteryText(const PowerStatus &st) const;
 
@@ -44,6 +53,11 @@ public:
 private:
     uint8_t _frontlight;
     uint8_t _frontlightPct;
+    uint8_t _lightPresets[LIGHT_PRESET_COUNT];
+    uint8_t _activeSlot;
+
+    void applyFrontlightRaw(uint8_t pwm, uint8_t pct);
+    void syncActiveSlotForPct(uint8_t pct);
     bool readBQ27220Word(uint8_t reg, uint16_t &value);
     bool readBQ25896Reg(uint8_t reg, uint8_t &value);
 };

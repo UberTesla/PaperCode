@@ -21,6 +21,10 @@ BrowserViewState BrowserController::buildViewState(bool sleepEnabled) const {
     view.confirmDeleteIdx = _confirmDeleteIdx;
     view.sleepEnabled = sleepEnabled;
     view.lightPct = Power.getFrontlightPercent();
+    view.lightSlot = Power.getActiveLightSlot();
+    for (size_t i = 0; i < LIGHT_PRESET_COUNT; i++) {
+        view.lightPresets[i] = Power.getLightPreset(i);
+    }
     view.power = Power.readPowerStatus();
     return view;
 }
@@ -188,32 +192,61 @@ BrowserResult BrowserController::handleSettingsTap(int16_t px, int16_t py, bool 
         return BR_REBOOT;
     }
 
-    auto applyPct = [](uint8_t pct) {
-        Power.setFrontlightPercent(pct);
+    auto persistLight = []() {
+        uint8_t presets[LIGHT_PRESET_COUNT];
+        for (size_t i = 0; i < LIGHT_PRESET_COUNT; i++) presets[i] = Power.getLightPreset(i);
+        Storage.saveLightPresets(presets);
+        Storage.saveLightSlot(Power.getActiveLightSlot());
         Storage.saveFrontlight(Power.getFrontlight());
-        if (Power.getFrontlightPercent() > 0) {
-            Storage.saveLastOnLightPct(Power.getFrontlightPercent());
-        }
     };
 
-    if (py >= (UI_SET_BAR_Y - 12) && py <= (UI_SET_BAR_Y + UI_SET_BAR_H + 12) &&
+    if (py >= (UI_SET_SLOT_Y - 6) && py <= (UI_SET_SLOT_Y + UI_SET_SLOT_H + 6)) {
+        if (px >= UI_SET_SLOT0_X && px <= UI_SET_SLOT0_X + UI_SET_SLOT0_W) Power.selectLightSlot(0);
+        else if (px >= UI_SET_SLOT1_X && px <= UI_SET_SLOT1_X + UI_SET_SLOT1_W) Power.selectLightSlot(1);
+        else if (px >= UI_SET_SLOT2_X && px <= UI_SET_SLOT2_X + UI_SET_SLOT2_W) Power.selectLightSlot(2);
+        else if (px >= UI_SET_SLOT3_X && px <= UI_SET_SLOT3_X + UI_SET_SLOT3_W) Power.selectLightSlot(3);
+        persistLight();
+        return BR_STAY;
+    }
+
+    if (py >= (UI_SET_BAR_Y - 10) && py <= (UI_SET_BAR_Y + UI_SET_BAR_H + 10) &&
         px >= (UI_SET_BAR_X - 10) && px <= (UI_SET_BAR_X + UI_SET_BAR_W + 10)) {
         const int segW = UI_SET_BAR_W / UI_SET_BAR_STEPS;
         const int step = constrain((px - UI_SET_BAR_X + segW / 2) / segW, 0, UI_SET_BAR_STEPS);
-        applyPct(static_cast<uint8_t>(step * FRONTLIGHT_STEP_PCT));
+        const uint8_t pct = static_cast<uint8_t>(step * FRONTLIGHT_STEP_PCT);
+        if (pct == 0) {
+            Power.selectLightSlot(0);
+        } else {
+            const uint8_t slot = (Power.getActiveLightSlot() > 0) ? Power.getActiveLightSlot() : 1;
+            Power.setLightPreset(slot - 1, pct);
+            Power.selectLightSlot(slot);
+        }
+        persistLight();
         return BR_STAY;
     }
 
     if (py >= (UI_SET_STEP_BTN_Y - 6) && py <= (UI_SET_STEP_BTN_Y + UI_SET_STEP_BTN_H + 6)) {
-        if (px >= UI_SET_BTN_OFF_X && px <= UI_SET_BTN_OFF_X + UI_SET_BTN_OFF_W) {
-            applyPct(0);
-        } else if (px >= UI_SET_BTN_DEC_X && px <= UI_SET_BTN_DEC_X + UI_SET_BTN_DEC_W) {
-            applyPct(Power.stepFrontlightPercent(-FRONTLIGHT_STEP_PCT));
+        const uint8_t curSlot = Power.getActiveLightSlot();
+        if (px >= UI_SET_BTN_DEC_X && px <= UI_SET_BTN_DEC_X + UI_SET_BTN_DEC_W) {
+            if (curSlot > 0) {
+                const uint8_t nextPct = max<int>(FRONTLIGHT_STEP_PCT, Power.getLightPreset(curSlot - 1) - FRONTLIGHT_STEP_PCT);
+                Power.setLightPreset(curSlot - 1, nextPct);
+            }
         } else if (px >= UI_SET_BTN_INC_X && px <= UI_SET_BTN_INC_X + UI_SET_BTN_INC_W) {
-            applyPct(Power.stepFrontlightPercent(FRONTLIGHT_STEP_PCT));
+            if (curSlot == 0) {
+                Power.selectLightSlot(1);
+            } else {
+                const uint8_t nextPct = min<int>(100, Power.getLightPreset(curSlot - 1) + FRONTLIGHT_STEP_PCT);
+                Power.setLightPreset(curSlot - 1, nextPct);
+            }
         } else if (px >= UI_SET_BTN_MAX_X && px <= UI_SET_BTN_MAX_X + UI_SET_BTN_MAX_W) {
-            applyPct(100);
+            const uint8_t slot = (curSlot > 0) ? curSlot : LIGHT_PRESET_COUNT;
+            Power.setLightPreset(slot - 1, 100);
+            Power.selectLightSlot(slot);
+        } else if (px >= UI_SET_BTN_RST_X && px <= UI_SET_BTN_RST_X + UI_SET_BTN_RST_W) {
+            Power.resetLightPresets();
         }
+        persistLight();
         return BR_STAY;
     }
 

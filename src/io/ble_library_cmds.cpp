@@ -83,14 +83,29 @@ bool BleManager::processExtendedJsonCommand(const String &cmd, const String &jso
         if (doc["sleepEnabled"].is<bool>()) {
             Storage.saveSleepEnabled(doc["sleepEnabled"].as<bool>());
         }
-        if (doc["frontlight"].is<int>()) {
-            int val = constrain(doc["frontlight"].as<int>(), 0, 255);
-            uint8_t lvl = static_cast<uint8_t>(val);
-            Power.setFrontlight(lvl);
-            Storage.saveFrontlight(Power.getFrontlight());
-            if (Power.getFrontlightPercent() > 0) {
-                Storage.saveLastOnLightPct(Power.getFrontlightPercent());
+        if (doc["lightPresets"].is<JsonArray>() && doc["lightPresets"].as<JsonArray>().size() >= LIGHT_PRESET_COUNT) {
+            uint8_t presets[LIGHT_PRESET_COUNT];
+            JsonArray arr = doc["lightPresets"].as<JsonArray>();
+            for (size_t i = 0; i < LIGHT_PRESET_COUNT; i++) {
+                presets[i] = static_cast<uint8_t>(constrain(arr[i] | DEFAULT_LIGHT_PRESET_1, FRONTLIGHT_STEP_PCT, 100));
             }
+            Power.setLightPresets(presets);
+            Storage.saveLightPresets(presets);
+            if (Power.getActiveLightSlot() >= 1) {
+                Power.selectLightSlot(Power.getActiveLightSlot());
+                Storage.saveFrontlight(Power.getFrontlight());
+            }
+        }
+        if (doc["lightSlot"].is<int>()) {
+            const uint8_t slot = static_cast<uint8_t>(constrain(doc["lightSlot"].as<int>(), 0, LIGHT_PRESET_COUNT));
+            Power.selectLightSlot(slot);
+            Storage.saveLightSlot(slot);
+            Storage.saveFrontlight(Power.getFrontlight());
+        } else if (doc["frontlight"].is<int>()) {
+            const uint8_t lvl = static_cast<uint8_t>(constrain(doc["frontlight"].as<int>(), 0, 255));
+            Power.setFrontlight(lvl);
+            Storage.saveLightSlot(Power.getActiveLightSlot());
+            Storage.saveFrontlight(Power.getFrontlight());
         }
         _needsSettingsRefresh = true;
         sendSettingsResponse();
@@ -107,6 +122,11 @@ void BleManager::sendSettingsResponse() {
     doc["success"] = true;
     doc["sleepEnabled"] = Storage.loadSleepEnabled();
     doc["frontlight"] = Power.getFrontlight();
+    doc["lightSlot"] = Power.getActiveLightSlot();
+    JsonArray lpArr = doc["lightPresets"].to<JsonArray>();
+    for (size_t i = 0; i < LIGHT_PRESET_COUNT; i++) {
+        lpArr.add(Power.getLightPreset(i));
+    }
     doc["deviceName"] = DeviceIdentity::getBleDeviceName();
     doc["mac"] = DeviceIdentity::getBleMac();
     doc["battery"] = Power.formatBatteryText(ps);

@@ -55,7 +55,7 @@ PaperCode/
   - **Left/Right halves or `< Prev` / `Next >`**: Navigate active queue (or exit Sync mode)
   - **`Library` footer button**: Open the on-device Browser (`Queue` | `Library` | `Playlists` | `Settings` | `Close`)
   - **Top-left status bar or `Sync` button**: Enter or toggle Sync mode (`Wi-Fi` ↔ `BLE`)
-  - **Sun icon (`Light`)**: Toggle frontlight Off ↔ On at the saved 5%-increment brightness (adjust 0–100% in 5% steps inside `Settings`)
+  - **Sun icon (`Light`)**: Cycle through `Off → Low → Med → High → Off` (3 configurable 5%-step presets adjustable in on-device `Settings`, Web UI, or BLE Companion)
   - **Moon icon (`Sleep`)**: Toggle 3-minute auto-sleep (slashed moon = disabled; inverted moon + `Zz` right before deep sleep)
 - **Status Bar Indicators**:
   - Shows active queue position (`[1/5]`), wireless status (`WIFI:LAN`, `WIFI:AP`, `WIFI:AP CON`, `BT:WAITING`, `BT:CONNECTED`), Sun + 3-bar frontlight icon, Crescent Moon sleep icon, and battery + BQ25896/BQ27220 charging status (`⚡ CHG` / `FULL` / `USB PWR`).

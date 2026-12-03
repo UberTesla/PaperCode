@@ -154,11 +154,15 @@ void drawPlaylistsTab(FASTEPD *epd, const BrowserViewState &view) {
 
 void drawSettingsTab(FASTEPD *epd, const BrowserViewState &view) {
     epd->drawRect(UI_BR_ROW_X, UI_SET_LIGHT_BOX_Y, UI_BR_ROW_W, UI_SET_LIGHT_BOX_H, BBEP_BLACK);
-    char lightLbl[48];
-    snprintf(lightLbl, sizeof(lightLbl), "Frontlight Brightness: %u%% (5%% steps)", static_cast<unsigned int>(view.lightPct));
-    epd->setFont(FONT_12x16);
-    epd->setTextColor(BBEP_BLACK, BBEP_TRANSPARENT);
-    epd->drawString(lightLbl, UI_SET_BAR_X, UI_SET_LIGHT_BOX_Y + 18);
+
+    char s1[20], s2[20], s3[20];
+    snprintf(s1, sizeof(s1), "1:Low %u%%", static_cast<unsigned int>(view.lightPresets[0]));
+    snprintf(s2, sizeof(s2), "2:Med %u%%", static_cast<unsigned int>(view.lightPresets[1]));
+    snprintf(s3, sizeof(s3), "3:Hi %u%%", static_cast<unsigned int>(view.lightPresets[2]));
+    drawActionBtn(epd, nullptr, UI_SET_SLOT0_X, UI_SET_SLOT_Y, UI_SET_SLOT0_W, UI_SET_SLOT_H, "Off (0%)", view.lightSlot == 0);
+    drawActionBtn(epd, nullptr, UI_SET_SLOT1_X, UI_SET_SLOT_Y, UI_SET_SLOT1_W, UI_SET_SLOT_H, s1, view.lightSlot == 1);
+    drawActionBtn(epd, nullptr, UI_SET_SLOT2_X, UI_SET_SLOT_Y, UI_SET_SLOT2_W, UI_SET_SLOT_H, s2, view.lightSlot == 2);
+    drawActionBtn(epd, nullptr, UI_SET_SLOT3_X, UI_SET_SLOT_Y, UI_SET_SLOT3_W, UI_SET_SLOT_H, s3, view.lightSlot == 3);
 
     const int activeSegs = view.lightPct / FRONTLIGHT_STEP_PCT;
     const int segW = UI_SET_BAR_W / UI_SET_BAR_STEPS;
@@ -168,10 +172,10 @@ void drawSettingsTab(FASTEPD *epd, const BrowserViewState &view) {
         else epd->drawRect(sx, UI_SET_BAR_Y, segW - 4, UI_SET_BAR_H, BBEP_BLACK);
     }
 
-    drawActionBtn(epd, nullptr, UI_SET_BTN_OFF_X, UI_SET_STEP_BTN_Y, UI_SET_BTN_OFF_W, UI_SET_STEP_BTN_H, "Off (0%)", view.lightPct == 0);
     drawActionBtn(epd, nullptr, UI_SET_BTN_DEC_X, UI_SET_STEP_BTN_Y, UI_SET_BTN_DEC_W, UI_SET_STEP_BTN_H, "- 5%", false);
     drawActionBtn(epd, nullptr, UI_SET_BTN_INC_X, UI_SET_STEP_BTN_Y, UI_SET_BTN_INC_W, UI_SET_STEP_BTN_H, "+ 5%", false);
-    drawActionBtn(epd, nullptr, UI_SET_BTN_MAX_X, UI_SET_STEP_BTN_Y, UI_SET_BTN_MAX_W, UI_SET_STEP_BTN_H, "Max (100%)", view.lightPct == 100);
+    drawActionBtn(epd, nullptr, UI_SET_BTN_MAX_X, UI_SET_STEP_BTN_Y, UI_SET_BTN_MAX_W, UI_SET_STEP_BTN_H, "100%", view.lightPct == 100);
+    drawActionBtn(epd, nullptr, UI_SET_BTN_RST_X, UI_SET_STEP_BTN_Y, UI_SET_BTN_RST_W, UI_SET_STEP_BTN_H, "Defaults", false);
 
     epd->drawRect(UI_BR_ROW_X, UI_SET_SLEEP_BOX_Y, UI_BR_ROW_W, UI_SET_SLEEP_BOX_H, BBEP_BLACK);
     epd->setFont(FONT_12x16);

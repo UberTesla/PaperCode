@@ -4,7 +4,7 @@
 
 namespace {
 
-void drawLightIconPill(FASTEPD *epd, uint8_t frontlightPwm) {
+void drawLightIconPill(FASTEPD *epd, uint8_t frontlightPwm, uint8_t lightSlot) {
     const uint8_t pct = PowerManager::pwmToPercent(frontlightPwm);
     const bool isOn = (pct > 0);
     const uint8_t fg = isOn ? BBEP_WHITE : BBEP_BLACK;
@@ -33,8 +33,9 @@ void drawLightIconPill(FASTEPD *epd, uint8_t frontlightPwm) {
         epd->drawCircle(sx, sy, 6, fg);
     }
 
-    // 3 level bars on the right side of the pill (Low / Med / High)
-    const int activeBars = !isOn ? 0 : (pct <= FRONTLIGHT_BAR_LOW_MAX ? 1 : (pct <= FRONTLIGHT_BAR_MED_MAX ? 2 : 3));
+    // 3 level bars on the right side of the pill (Slot 1 / 2 / 3)
+    const int fallbackBars = (pct <= FRONTLIGHT_BAR_LOW_MAX) ? 1 : ((pct <= FRONTLIGHT_BAR_MED_MAX) ? 2 : 3);
+    const int activeBars = !isOn ? 0 : ((lightSlot >= 1 && lightSlot <= LIGHT_PRESET_COUNT) ? lightSlot : fallbackBars);
     const int32_t barBaseY = UI_PILL_Y + 24;
     const int32_t barH[3] = {6, 10, 14};
     for (int i = 0; i < 3; i++) {
@@ -150,7 +151,7 @@ void DisplayManager::drawStatusBar(const StatusBarContext &ctx) {
         drawCenteredText(storText, UI_STATUS_TEXT_Y, UI_CONN_MIN_X, UI_CONN_MAX_X, false, BBEP_BLACK);
     }
 
-    drawLightIconPill(epd, ctx.frontlight);
+    drawLightIconPill(epd, ctx.frontlight, ctx.lightSlot);
     drawSleepIconPill(epd, ctx.sleepEnabled, ctx.sleeping);
     drawBatteryAndCharge(ctx.power);
 }

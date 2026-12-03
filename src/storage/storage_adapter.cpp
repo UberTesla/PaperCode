@@ -143,19 +143,41 @@ void StorageAdapter::saveFrontlight(uint8_t level) {
     prefs.end();
 }
 
-uint8_t StorageAdapter::loadLastOnLightPct() {
-    prefs.begin(PREFS_NAMESPACE, true);
-    uint8_t pct = prefs.getUChar(PREFS_KEY_LIGHT_LAST, FRONTLIGHT_DEFAULT_ON_PCT);
-    prefs.end();
-    pct = static_cast<uint8_t>(constrain(static_cast<int>(pct), FRONTLIGHT_STEP_PCT, 100));
-    pct = static_cast<uint8_t>(((pct + FRONTLIGHT_STEP_PCT / 2) / FRONTLIGHT_STEP_PCT) * FRONTLIGHT_STEP_PCT);
-    return constrain(pct, FRONTLIGHT_STEP_PCT, 100);
+namespace {
+
+uint8_t snapPresetPct(uint8_t pct) {
+    const int clamped = constrain(static_cast<int>(pct), FRONTLIGHT_STEP_PCT, 100);
+    const int snapped = ((clamped + FRONTLIGHT_STEP_PCT / 2) / FRONTLIGHT_STEP_PCT) * FRONTLIGHT_STEP_PCT;
+    return static_cast<uint8_t>(constrain(snapped, FRONTLIGHT_STEP_PCT, 100));
 }
 
-void StorageAdapter::saveLastOnLightPct(uint8_t pct) {
-    uint8_t clean = static_cast<uint8_t>(constrain(static_cast<int>(pct), FRONTLIGHT_STEP_PCT, 100));
-    clean = static_cast<uint8_t>(((clean + FRONTLIGHT_STEP_PCT / 2) / FRONTLIGHT_STEP_PCT) * FRONTLIGHT_STEP_PCT);
+}  // namespace
+
+void StorageAdapter::loadLightPresets(uint8_t outPresets[LIGHT_PRESET_COUNT]) {
+    prefs.begin(PREFS_NAMESPACE, true);
+    outPresets[0] = snapPresetPct(prefs.getUChar(PREFS_KEY_LIGHT_P1, DEFAULT_LIGHT_PRESET_1));
+    outPresets[1] = snapPresetPct(prefs.getUChar(PREFS_KEY_LIGHT_P2, DEFAULT_LIGHT_PRESET_2));
+    outPresets[2] = snapPresetPct(prefs.getUChar(PREFS_KEY_LIGHT_P3, DEFAULT_LIGHT_PRESET_3));
+    prefs.end();
+}
+
+void StorageAdapter::saveLightPresets(const uint8_t presets[LIGHT_PRESET_COUNT]) {
     prefs.begin(PREFS_NAMESPACE, false);
-    prefs.putUChar(PREFS_KEY_LIGHT_LAST, constrain(clean, FRONTLIGHT_STEP_PCT, 100));
+    prefs.putUChar(PREFS_KEY_LIGHT_P1, snapPresetPct(presets[0]));
+    prefs.putUChar(PREFS_KEY_LIGHT_P2, snapPresetPct(presets[1]));
+    prefs.putUChar(PREFS_KEY_LIGHT_P3, snapPresetPct(presets[2]));
+    prefs.end();
+}
+
+uint8_t StorageAdapter::loadLightSlot() {
+    prefs.begin(PREFS_NAMESPACE, true);
+    uint8_t slot = prefs.getUChar(PREFS_KEY_LIGHT_SLOT, 0);
+    prefs.end();
+    return (slot <= LIGHT_PRESET_COUNT) ? slot : 0;
+}
+
+void StorageAdapter::saveLightSlot(uint8_t slot) {
+    prefs.begin(PREFS_NAMESPACE, false);
+    prefs.putUChar(PREFS_KEY_LIGHT_SLOT, (slot <= LIGHT_PRESET_COUNT) ? slot : 0);
     prefs.end();
 }
