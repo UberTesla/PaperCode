@@ -6,7 +6,9 @@ enum TouchAction {
     TOUCH_NONE = 0,
     TOUCH_PREV,
     TOUCH_NEXT,
-    TOUCH_MENU
+    TOUCH_MENU,
+    TOUCH_LIGHT,
+    TOUCH_SLEEP
 };
 
 class TouchManager {

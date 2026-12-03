@@ -14,6 +14,8 @@ public:
 
     bool isRunning() const { return _running; }
     bool isStaMode() const { return _isStaMode; }
+    bool hasActiveClient() const;
+    int getApClientCount() const;
     String getConnectedSsid() const { return _activeSsid; }
     String getIpAddress() const { return _activeIp; }
 
@@ -26,6 +28,9 @@ public:
     bool shouldReconnectWifi() const { return _needsReconnect; }
     void clearReconnectFlag() { _needsReconnect = false; }
 
+    bool shouldRefreshSettings() const { return _needsSettingsRefresh; }
+    void clearSettingsRefreshFlag() { _needsSettingsRefresh = false; }
+
 private:
     WebServer _server;
     DNSServer _dnsServer;
@@ -34,13 +39,17 @@ private:
     bool _shouldExitWifi;
     bool _needsPreview;
     bool _needsReconnect;
+    bool _needsSettingsRefresh;
+    uint32_t _lastClientMs;
     String _activeSsid;
     String _activeIp;
 
     bool startSta(const String &ssid, const String &pass);
     void startSoftAp();
+    void touchClientActivity();
 
     void registerHandlers();
+    void registerLibraryHandlers();
     void handleRoot();
     void handleQueue();
     void handleAdd();
@@ -56,6 +65,16 @@ private:
     void handleWifiStatus();
     void handleWifiScan();
     void handleWifiConfig();
+
+    void handleLibraryUpsert();
+    void handleLibraryDelete();
+    void handlePlaylistUpsert();
+    void handlePlaylistDelete();
+    void handlePlaylistLoad();
+    void handleQueueAdd();
+    void handleQueueClear();
+    void handleSettingsGet();
+    void handleSettingsSet();
 };
 
 extern BarcodeWebServer WebManager;

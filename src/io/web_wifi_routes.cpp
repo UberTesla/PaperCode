@@ -1,4 +1,5 @@
 #include "web_server.h"
+#include "device_identity.h"
 #include "../config/app_config.h"
 #include "../storage/storage_adapter.h"
 #include <ArduinoJson.h>
@@ -10,6 +11,8 @@ void BarcodeWebServer::start() {
     _shouldExitWifi = false;
     _needsPreview = false;
     _needsReconnect = false;
+    _needsSettingsRefresh = false;
+    _lastClientMs = 0;
 
     String ssid, pass;
     if (Storage.loadWifiCredentials(ssid, pass) && startSta(ssid, pass)) {
@@ -51,38 +54,44 @@ bool BarcodeWebServer::startSta(const String &ssid, const String &pass) {
         Serial.printf("[WIFI] mDNS started: http://%s.local\n", WIFI_MDNS_HOST);
     }
 
-    Serial.printf("[WIFI] STA connected! IP: %s\n", _activeIp.c_str());
+    Serial.printf("[WIFI] STA connected! IP: %s (MAC %s)\n",
+                  _activeIp.c_str(), DeviceIdentity::getWifiStaMac().c_str());
     return true;
 }
 
 void BarcodeWebServer::startSoftAp() {
-    Serial.println("[WIFI] Starting offline SoftAP mode...");
+    const String apSsid = DeviceIdentity::getSoftApSsid();
+    Serial.printf("[WIFI] Starting offline SoftAP mode '%s'...\n", apSsid.c_str());
     WiFi.mode(WIFI_AP);
     IPAddress apIP;
     IPAddress netMsk;
     apIP.fromString(WIFI_PORTAL_IP);
     netMsk.fromString(WIFI_AP_SUBNET_MASK);
     WiFi.softAPConfig(apIP, apIP, netMsk);
-    WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS, WIFI_AP_CHANNEL);
+    WiFi.softAP(apSsid.c_str(), WIFI_AP_PASS, WIFI_AP_CHANNEL);
 
     _dnsServer.start(DNS_PORT, "*", apIP);
     _isStaMode = false;
-    _activeSsid = WIFI_AP_SSID;
+    _activeSsid = apSsid;
     _activeIp = WiFi.softAPIP().toString();
 
-    Serial.printf("[WIFI] AP started: %s (IP: %s)\n", _activeSsid.c_str(), _activeIp.c_str());
+    Serial.printf("[WIFI] AP started: %s (IP: %s, MAC: %s)\n",
+                  _activeSsid.c_str(), _activeIp.c_str(), DeviceIdentity::getWifiApMac().c_str());
 }
 
 void BarcodeWebServer::handleWifiStatus() {
+    touchClientActivity();
     String savedSsid, savedPass;
     const bool hasSaved = Storage.loadWifiCredentials(savedSsid, savedPass);
 
     JsonDocument doc;
     doc["mode"] = _isStaMode ? "sta" : "ap";
     doc["ssid"] = _activeSsid;
+    doc["apSsid"] = DeviceIdentity::getSoftApSsid();
     doc["savedSsid"] = hasSaved ? savedSsid : "";
     doc["ip"] = _activeIp;
     doc["mdns"] = String(WIFI_MDNS_HOST) + ".local";
+    doc["mac"] = _isStaMode ? DeviceIdentity::getWifiStaMac() : DeviceIdentity::getWifiApMac();
 
     String response;
     serializeJson(doc, response);
@@ -90,6 +99,7 @@ void BarcodeWebServer::handleWifiStatus() {
 }
 
 void BarcodeWebServer::handleWifiScan() {
+    touchClientActivity();
     // Enable AP+STA temporarily when in AP mode so connected clients do not drop
     if (!_isStaMode) {
         WiFi.mode(WIFI_AP_STA);
@@ -145,6 +155,7 @@ void BarcodeWebServer::handleWifiScan() {
 }
 
 void BarcodeWebServer::handleWifiConfig() {
+    touchClientActivity();
     if (!_server.hasArg("plain")) {
         _server.send(400, "application/json", "{\"error\":\"Missing body\"}");
         return;

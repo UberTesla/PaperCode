@@ -3,15 +3,19 @@
 #include "../config/ui_config.h"
 #include "../core/barcode_engine.h"
 
-void DisplayManager::showWifiPortal(const String &ssid, const String &pass, const String &ip) {
+void DisplayManager::showWifiPortal(const String &ssid, const String &pass, const String &ip, const String &apMac, int clients) {
     if (!_initialized) return;
     FASTEPD *epd = displayGetEpd();
 
     epd->fillScreen(BBEP_WHITE);
     epd->fillRect(0, 0, DISPLAY_WIDTH, UI_WIFI_HEADER_H, BBEP_BLACK);
-    drawCenteredText("WI-FI OFFLINE AP SYNC MODE", 17, 0, DISPLAY_WIDTH, false, BBEP_WHITE);
+    String hdr = "WI-FI OFFLINE AP SYNC MODE";
+    if (clients > 0) {
+        hdr += " (" + String(clients) + " CLIENT)";
+    }
+    drawCenteredText(hdr, 17, 0, DISPLAY_WIDTH, false, BBEP_WHITE);
 
-    drawCenteredText("Join PaperCode hotspot or configure Wi-Fi in Web App",
+    drawCenteredText("AP MAC: " + apMac + "  |  Join hotspot or configure Wi-Fi in Web App",
                      UI_WIFI_SUB_Y, UI_TITLE_MIN_X, UI_TITLE_MAX_X, false, BBEP_BLACK);
 
     // Left Box: Wi-Fi Auto-Join QR
@@ -44,7 +48,7 @@ void DisplayManager::showWifiPortal(const String &ssid, const String &pass, cons
     updateScreen();
 }
 
-void DisplayManager::showWifiLanPortal(const String &ssid, const String &ip, const String &mdnsHost) {
+void DisplayManager::showWifiLanPortal(const String &ssid, const String &ip, const String &mdnsHost, const String &staMac) {
     if (!_initialized) return;
     FASTEPD *epd = displayGetEpd();
 
@@ -52,14 +56,14 @@ void DisplayManager::showWifiLanPortal(const String &ssid, const String &ip, con
     epd->fillRect(0, 0, DISPLAY_WIDTH, UI_WIFI_HEADER_H, BBEP_BLACK);
     drawCenteredText("WI-FI LAN SYNC (CONNECTED)", 17, 0, DISPLAY_WIDTH, false, BBEP_WHITE);
 
-    drawCenteredText("Connected to: " + ssid + "  (Phone keeps internet!)",
+    drawCenteredText("Wi-Fi: " + ssid + "  |  MAC: " + staMac,
                      UI_WIFI_SUB_Y, UI_TITLE_MIN_X, UI_TITLE_MAX_X, false, BBEP_BLACK);
 
     String urlIp = "http://" + ip;
     String urlMdns = "http://" + mdnsHost + ".local";
 
     const int32_t qrSize = 250;
-    const int32_t boxW = 460;
+    const int32_t boxW = 500;
     const int32_t boxX = (DISPLAY_WIDTH - boxW) / 2;
     epd->drawRect(boxX, 104, boxW, 354, BBEP_BLACK);
     drawCenteredText("Scan QR to Open Web Manager", 118, boxX, boxX + boxW, false, BBEP_BLACK);
@@ -71,13 +75,13 @@ void DisplayManager::showWifiLanPortal(const String &ssid, const String &ip, con
     );
 
     drawCenteredText(urlIp, 406, boxX, boxX + boxW, false, BBEP_BLACK);
-    drawCenteredText("or " + urlMdns, 432, boxX, boxX + boxW, false, BBEP_BLACK);
+    drawCenteredText("or " + urlMdns + " (Desktop)", 432, boxX, boxX + boxW, false, BBEP_BLACK);
 
     drawSyncFooter("Switch to BLE");
     updateScreen();
 }
 
-void DisplayManager::showBlePortal(const String &deviceName, bool connected, const String &companionUrl) {
+void DisplayManager::showBlePortal(const String &deviceName, const String &bleMac, bool connected, const String &companionUrl) {
     if (!_initialized) return;
     FASTEPD *epd = displayGetEpd();
 
@@ -85,17 +89,18 @@ void DisplayManager::showBlePortal(const String &deviceName, bool connected, con
     epd->fillRect(0, 0, DISPLAY_WIDTH, UI_WIFI_HEADER_H, BBEP_BLACK);
     drawCenteredText("BLUETOOTH (BLE) SYNC MODE", 17, 0, DISPLAY_WIDTH, false, BBEP_WHITE);
 
-    String statusLine = connected ? "Status: Phone Connected via BLE" : "Status: Advertising - Waiting for Phone...";
+    String statusLine = connected ? "Status: Device Connected via BLE" : "Status: Advertising - Waiting for Phone/PC...";
     drawCenteredText(statusLine, UI_WIFI_SUB_Y, UI_TITLE_MIN_X, UI_TITLE_MAX_X, false, BBEP_BLACK);
 
     // Left Box: BLE Pairing Info
     epd->drawRect(UI_WIFI_LEFT_X, UI_WIFI_BOX_Y, UI_WIFI_BOX_W, UI_WIFI_BOX_H, BBEP_BLACK);
-    drawCenteredText("Device Name", 135, UI_WIFI_LEFT_X, UI_WIFI_LEFT_X + UI_WIFI_BOX_W, false, BBEP_BLACK);
-    drawCenteredText(deviceName, 170, UI_WIFI_LEFT_X, UI_WIFI_LEFT_X + UI_WIFI_BOX_W, false, BBEP_BLACK);
-    drawCenteredText("Service: Nordic UART", 230, UI_WIFI_LEFT_X, UI_WIFI_LEFT_X + UI_WIFI_BOX_W, false, BBEP_BLACK);
-    drawCenteredText("Connect via Android Chrome", 285, UI_WIFI_LEFT_X, UI_WIFI_LEFT_X + UI_WIFI_BOX_W, false, BBEP_BLACK);
-    drawCenteredText("(Web Bluetooth Companion)", 315, UI_WIFI_LEFT_X, UI_WIFI_LEFT_X + UI_WIFI_BOX_W, false, BBEP_BLACK);
-    drawCenteredText("or BLE Terminal App", 355, UI_WIFI_LEFT_X, UI_WIFI_LEFT_X + UI_WIFI_BOX_W, false, BBEP_BLACK);
+    drawCenteredText("Bluetooth Name", 130, UI_WIFI_LEFT_X, UI_WIFI_LEFT_X + UI_WIFI_BOX_W, false, BBEP_BLACK);
+    drawCenteredText(deviceName, 162, UI_WIFI_LEFT_X, UI_WIFI_LEFT_X + UI_WIFI_BOX_W, false, BBEP_BLACK);
+    drawCenteredText("BLE MAC Address", 210, UI_WIFI_LEFT_X, UI_WIFI_LEFT_X + UI_WIFI_BOX_W, false, BBEP_BLACK);
+    drawCenteredText(bleMac, 240, UI_WIFI_LEFT_X, UI_WIFI_LEFT_X + UI_WIFI_BOX_W, false, BBEP_BLACK);
+    drawCenteredText("Service: Nordic UART", 290, UI_WIFI_LEFT_X, UI_WIFI_LEFT_X + UI_WIFI_BOX_W, false, BBEP_BLACK);
+    drawCenteredText("Open Companion in Chrome", 340, UI_WIFI_LEFT_X, UI_WIFI_LEFT_X + UI_WIFI_BOX_W, false, BBEP_BLACK);
+    drawCenteredText("(Android/Desktop/Bluefy)", 372, UI_WIFI_LEFT_X, UI_WIFI_LEFT_X + UI_WIFI_BOX_W, false, BBEP_BLACK);
 
     // Right Box: Companion Web Bluetooth URL QR
     epd->drawRect(UI_WIFI_RIGHT_X, UI_WIFI_BOX_Y, UI_WIFI_BOX_W, UI_WIFI_BOX_H, BBEP_BLACK);

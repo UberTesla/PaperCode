@@ -16,11 +16,18 @@ struct BarcodeItem {
     }
 };
 
+struct BarcodePlaylist {
+    String id;
+    String name;
+    std::vector<String> itemIds;
+};
+
 class QueueManager {
 public:
     QueueManager();
     bool begin();
 
+    // Active Queue API
     size_t count() const;
     int getActiveIndex() const;
     void setActiveIndex(int index);
@@ -36,20 +43,46 @@ public:
     bool remove(size_t index);
     bool move(size_t fromIndex, size_t toIndex);
 
+    bool addToQueueById(const String &id);
+    bool clearQueue();
+    const std::vector<String> &getQueueIds() const { return _queueIds; }
+
+    // Library API
+    const std::vector<BarcodeItem> &getLibrary() const { return _library; }
+    const BarcodeItem *findLibraryItem(const String &id) const;
+    String upsertLibraryItem(const BarcodeItem &item, bool appendToQueue = false);
+    bool deleteLibraryItem(const String &id);
+
+    // Playlists API
+    const std::vector<BarcodePlaylist> &getPlaylists() const { return _playlists; }
+    String getActivePlaylistId() const { return _activePlaylistId; }
+    String getActivePlaylistName() const;
+    String upsertPlaylist(const BarcodePlaylist &playlist);
+    bool deletePlaylist(const String &id);
+    bool loadPlaylistToQueue(const String &id, bool append = false);
+
+    // Persistence & Serialization
     bool save();
     bool load();
-
     String exportJson() const;
     bool importJson(const String &jsonStr);
-
     bool isSDCard() const;
 
 private:
-    std::vector<BarcodeItem> _items;
+    std::vector<BarcodeItem> _library;
+    std::vector<BarcodePlaylist> _playlists;
+    std::vector<String> _queueIds;
+    String _activePlaylistId;
     int _activeIndex;
+    uint32_t _nextIdSeq;
 
+    String generateId(const char *prefix);
+    int findLibraryIndex(const String &id) const;
+    int findPlaylistIndex(const String &id) const;
+    void pruneDanglingIds();
+    void clampActiveIndex();
     void createDefaultQueue();
-    bool parseJsonArray(const String &jsonStr);
+    bool parseJson(const String &jsonStr);
 };
 
 extern QueueManager Queue;

@@ -1,5 +1,6 @@
 #include "ble_manager.h"
 #include "power_manager.h"
+#include "device_identity.h"
 #include "../config/app_config.h"
 #include "../core/queue_manager.h"
 #include "../storage/storage_adapter.h"
@@ -48,12 +49,12 @@ void BleManager::processJsonCommand(const String &jsonStr) {
     }
 
     const String cmd = doc["cmd"] | "";
-    if (cmd == "queue") {
+    if (cmd == "queue" || cmd == "state") {
         sendQueueResponse();
     } else if (cmd == "add") {
         const int editIdx = doc["index"] | -1;
         BarcodeItem item = {
-            String(millis()),
+            doc["id"] | "",
             doc["title"] | "Barcode",
             doc["code"] | "",
             doc["type"] | "auto",
@@ -81,9 +82,13 @@ void BleManager::processJsonCommand(const String &jsonStr) {
         _needsPreview = true;
         sendAck("select", true);
     } else if (cmd == "import") {
-        String itemsJson;
-        serializeJson(doc["items"], itemsJson);
-        sendAck("import", Queue.importJson(itemsJson));
+        String rawImport;
+        if (doc["data"].is<JsonObject>() || doc["data"].is<JsonArray>()) {
+            serializeJson(doc["data"], rawImport);
+        } else {
+            serializeJson(doc["items"], rawImport);
+        }
+        sendAck("import", Queue.importJson(rawImport));
     } else if (cmd == "wifi_get") {
         sendWifiStatusResponse();
     } else if (cmd == "wifi_set") {
@@ -101,7 +106,7 @@ void BleManager::processJsonCommand(const String &jsonStr) {
         sendAck("restart", true);
         delay(400);
         ESP.restart();
-    } else {
+    } else if (!processExtendedJsonCommand(cmd, jsonStr)) {
         sendAck(cmd.c_str(), false, "Unsupported cmd");
     }
 }
@@ -109,6 +114,8 @@ void BleManager::processJsonCommand(const String &jsonStr) {
 void BleManager::sendQueueResponse() {
     JsonDocument doc;
     doc["cmd"] = "queue";
+    doc["version"] = QUEUE_SCHEMA_VERSION;
+
     JsonArray itemsArr = doc["items"].to<JsonArray>();
     for (size_t i = 0; i < Queue.count(); i++) {
         BarcodeItem item = Queue.getItem(i);
@@ -119,15 +126,45 @@ void BleManager::sendQueueResponse() {
         obj["type"] = item.type;
         obj["notes"] = item.notes;
     }
+
+    JsonArray libArr = doc["library"].to<JsonArray>();
+    for (const auto &item : Queue.getLibrary()) {
+        JsonObject obj = libArr.add<JsonObject>();
+        obj["id"] = item.id;
+        obj["title"] = item.title;
+        obj["code"] = item.code;
+        obj["type"] = item.type;
+        obj["notes"] = item.notes;
+    }
+
+    JsonArray plArr = doc["playlists"].to<JsonArray>();
+    for (const auto &pl : Queue.getPlaylists()) {
+        JsonObject obj = plArr.add<JsonObject>();
+        obj["id"] = pl.id;
+        obj["name"] = pl.name;
+        JsonArray ids = obj["itemIds"].to<JsonArray>();
+        for (const auto &id : pl.itemIds) {
+            ids.add(id);
+        }
+    }
+
+    JsonArray qIdsArr = doc["queue"].to<JsonArray>();
+    for (const auto &id : Queue.getQueueIds()) {
+        qIdsArr.add(id);
+    }
+
+    doc["activePlaylistId"] = Queue.getActivePlaylistId();
     doc["activeIndex"] = Queue.getActiveIndex();
     doc["storage"] = Queue.isSDCard() ? "SD" : "Flash";
+    doc["deviceName"] = DeviceIdentity::getBleDeviceName();
+    doc["mac"] = DeviceIdentity::getBleMac();
 
-    float v = 0.0f;
-    int pct = 0;
-    char bStr[32];
-    if (Power.readBattery(v, pct)) snprintf(bStr, sizeof(bStr), "%.2fV (%d%%)", v, pct);
-    else snprintf(bStr, sizeof(bStr), "USB Power");
-    doc["battery"] = bStr;
+    PowerStatus ps = Power.readPowerStatus();
+    doc["battery"] = Power.formatBatteryText(ps);
+    doc["charging"] = (ps.chargeState == CHARGE_CHARGING);
+    doc["chargeState"] = static_cast<int>(ps.chargeState);
+    doc["sleepEnabled"] = Storage.loadSleepEnabled();
+    doc["frontlight"] = Power.getFrontlight();
 
     String out;
     serializeJson(doc, out);
@@ -141,6 +178,8 @@ void BleManager::sendWifiStatusResponse() {
     doc["cmd"] = "wifi_get";
     doc["savedSsid"] = hasSaved ? ssid : "";
     doc["mdns"] = String(WIFI_MDNS_HOST) + ".local";
+    doc["mac"] = DeviceIdentity::getWifiStaMac();
+    doc["apSsid"] = DeviceIdentity::getSoftApSsid();
     String out;
     serializeJson(doc, out);
     sendResponse(out);

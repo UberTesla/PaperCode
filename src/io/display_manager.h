@@ -1,7 +1,21 @@
 #pragma once
 
 #include <Arduino.h>
+#include "power_manager.h"
 #include "../core/queue_manager.h"
+
+struct StatusBarContext {
+    size_t index;
+    size_t total;
+    bool isSD;
+    String playlistName;
+    String connBadge;
+    bool connInverted;
+    uint8_t frontlight;
+    bool sleepEnabled;
+    bool sleeping;
+    PowerStatus power;
+};
 
 class DisplayManager {
 public:
@@ -9,19 +23,21 @@ public:
     bool begin();
     void powerOff();
 
-    void showBarcode(const BarcodeItem &item, size_t index, size_t total, bool isSD);
-    void showWifiPortal(const String &ssid, const String &pass, const String &ip);
-    void showWifiLanPortal(const String &ssid, const String &ip, const String &mdnsHost);
-    void showBlePortal(const String &deviceName, bool connected, const String &companionUrl);
+    void showBarcode(const BarcodeItem &item, const StatusBarContext &status);
+    void showWifiPortal(const String &ssid, const String &pass, const String &ip, const String &apMac, int clients);
+    void showWifiLanPortal(const String &ssid, const String &ip, const String &mdnsHost, const String &staMac);
+    void showBlePortal(const String &deviceName, const String &bleMac, bool connected, const String &companionUrl);
     void showMessage(const String &title, const String &message);
-    void showSleepBadge();
+    void showSleepBadge(const StatusBarContext &status);
 
     bool readExpanderButtonS3();
 
 private:
     bool _initialized;
 
-    void drawStatusBar(size_t index, size_t total, bool isSD);
+    void drawStatusBar(const StatusBarContext &ctx);
+    void drawPill(int32_t x, int32_t y, int32_t w, int32_t h, const String &label, bool inverted);
+    void drawBatteryAndCharge(const PowerStatus &ps);
     void drawNavigationBar();
     void drawSyncFooter(const String &centerLabel);
     void drawCenteredText(const String &text, int32_t y, int32_t minX, int32_t maxX, bool titleFont, uint8_t color);

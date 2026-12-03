@@ -17,6 +17,12 @@ public:
     void saveWifiCredentials(const String &ssid, const String &pass);
     void clearWifiCredentials();
 
+    bool loadSleepEnabled();
+    void saveSleepEnabled(bool enabled);
+
+    uint8_t loadFrontlight();
+    void saveFrontlight(uint8_t level);
+
     bool isSDCard() const { return _isSD; }
 
 private:

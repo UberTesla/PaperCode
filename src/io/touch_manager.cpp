@@ -41,12 +41,14 @@ bool TouchManager::begin() {
     return true;
 }
 
-static const char* actionName(TouchAction action) {
+static const char *actionName(TouchAction action) {
     switch (action) {
-        case TOUCH_PREV: return "PREV";
-        case TOUCH_NEXT: return "NEXT";
-        case TOUCH_MENU: return "WIFI_MENU";
-        default:         return "NONE";
+        case TOUCH_PREV:  return "PREV";
+        case TOUCH_NEXT:  return "NEXT";
+        case TOUCH_MENU:  return "SYNC_MENU";
+        case TOUCH_LIGHT: return "LIGHT_TOGGLE";
+        case TOUCH_SLEEP: return "SLEEP_TOGGLE";
+        default:          return "NONE";
     }
 }
 
@@ -91,7 +93,15 @@ TouchAction TouchManager::pollAction() {
             action = TOUCH_NEXT;
         }
     } else if (py <= TOUCH_ZONE_TOP_MAX_Y) {
-        action = TOUCH_MENU;
+        if (px >= TOUCH_TOP_LIGHT_MIN_X && px <= TOUCH_TOP_LIGHT_MAX_X) {
+            action = TOUCH_LIGHT;
+        } else if (px >= TOUCH_TOP_SLEEP_MIN_X && px <= TOUCH_TOP_SLEEP_MAX_X) {
+            action = TOUCH_SLEEP;
+        } else if (px < TOUCH_TOP_LIGHT_MIN_X) {
+            action = TOUCH_MENU;
+        } else {
+            action = TOUCH_NONE;
+        }
     } else {
         action = (px < DISPLAY_WIDTH / 2) ? TOUCH_PREV : TOUCH_NEXT;
     }

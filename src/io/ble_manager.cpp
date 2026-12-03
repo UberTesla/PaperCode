@@ -1,4 +1,5 @@
 #include "ble_manager.h"
+#include "device_identity.h"
 #include "../config/app_config.h"
 #include <NimBLEDevice.h>
 
@@ -8,16 +9,23 @@ static portMUX_TYPE s_bleMux = portMUX_INITIALIZER_UNLOCKED;
 static NimBLECharacteristic *s_txChar = nullptr;
 
 class BleServerCallbacks : public NimBLEServerCallbacks {
-    void onConnect(NimBLEServer *pServer) override {
+    void onConnect(NimBLEServer *pServer, ble_gap_conn_desc *desc) override {
         (void)pServer;
+        BleSync.setPeerMtu(desc ? pServer->getPeerMTU(desc->conn_handle) : BLE_ATT_DEFAULT_MTU);
         BleSync.setConnectedState(true);
     }
     void onDisconnect(NimBLEServer *pServer) override {
         (void)pServer;
+        BleSync.setPeerMtu(BLE_ATT_DEFAULT_MTU);
         BleSync.setConnectedState(false);
         if (BleSync.isRunning()) {
             NimBLEDevice::startAdvertising();
         }
+    }
+    void onMTUChange(uint16_t MTU, ble_gap_conn_desc *desc) override {
+        (void)desc;
+        BleSync.setPeerMtu(MTU);
+        Serial.printf("[BLE] Negotiated MTU: %u\n", static_cast<unsigned int>(MTU));
     }
 };
 
@@ -37,22 +45,28 @@ BleManager::BleManager()
     : _running(false),
       _connected(false),
       _connChanged(false),
+      _peerMtu(BLE_ATT_DEFAULT_MTU),
       _shouldExitBle(false),
       _needsPreview(false),
+      _needsSettingsRefresh(false),
       _hasPendingCmd(false) {}
 
 bool BleManager::start() {
     if (_running) return true;
     _shouldExitBle = false;
     _needsPreview = false;
+    _needsSettingsRefresh = false;
     _connected = false;
     _connChanged = false;
+    _peerMtu = BLE_ATT_DEFAULT_MTU;
     _rxAccum = "";
     _pendingCmd = "";
     _hasPendingCmd = false;
 
-    NimBLEDevice::init(BLE_DEVICE_NAME);
-    NimBLEDevice::setMTU(256);
+    const String devName = DeviceIdentity::getBleDeviceName();
+    NimBLEDevice::init(devName.c_str());
+    NimBLEDevice::setPower(ESP_PWR_LVL_P9);
+    NimBLEDevice::setMTU(BLE_DEFAULT_MTU);
 
     NimBLEServer *pServer = NimBLEDevice::createServer();
     pServer->setCallbacks(&s_serverCb);
@@ -65,13 +79,27 @@ bool BleManager::start() {
     pRx->setCallbacks(&s_rxCb);
     pService->start();
 
+    // Primary ADV (<= 31 bytes): Flags (3B) + Complete Name (2 + len) + Appearance (4B)
+    NimBLEAdvertisementData advData;
+    advData.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
+    advData.setName(devName.c_str());
+    advData.setAppearance(BLE_APPEARANCE_DISPLAY);
+
+    // Scan Response (<= 31 bytes): Complete 128-bit NUS UUID (18B)
+    NimBLEAdvertisementData scanData;
+    scanData.setCompleteServices(NimBLEUUID(BLE_NUS_SERVICE_UUID));
+
     NimBLEAdvertising *pAdv = NimBLEDevice::getAdvertising();
-    pAdv->addServiceUUID(BLE_NUS_SERVICE_UUID);
-    pAdv->setScanResponse(true);
+    pAdv->setAdvertisementData(advData);
+    pAdv->setScanResponseData(scanData);
+    pAdv->setAdvertisementType(BLE_GAP_CONN_MODE_UND);
+    pAdv->setMinInterval(BLE_ADV_MIN_INTERVAL);
+    pAdv->setMaxInterval(BLE_ADV_MAX_INTERVAL);
     pAdv->start();
 
     _running = true;
-    Serial.printf("[BLE] NimBLE NUS advertising as '%s'\n", BLE_DEVICE_NAME);
+    Serial.printf("[BLE] NimBLE NUS advertising as '%s' (MAC %s)\n",
+                  devName.c_str(), DeviceIdentity::getBleMac().c_str());
     return true;
 }
 
@@ -82,6 +110,7 @@ void BleManager::stop() {
     NimBLEDevice::stopAdvertising();
     NimBLEDevice::deinit(true);
     _connected = false;
+    _peerMtu = BLE_ATT_DEFAULT_MTU;
     Serial.println("[BLE] Stopped and released radio.");
 }
 
@@ -89,6 +118,10 @@ void BleManager::setConnectedState(bool connected) {
     _connected = connected;
     _connChanged = true;
     Serial.printf("[BLE] Client %s\n", connected ? "connected" : "disconnected");
+}
+
+void BleManager::setPeerMtu(uint16_t mtu) {
+    _peerMtu = (mtu >= BLE_ATT_DEFAULT_MTU) ? mtu : BLE_ATT_DEFAULT_MTU;
 }
 
 bool BleManager::consumeConnectionChanged() {
@@ -138,9 +171,14 @@ void BleManager::sendResponse(const String &payload) {
     if (!s_txChar || !_connected) return;
     String framed = payload + "\n";
     const size_t total = framed.length();
+    const size_t mtuPayload = (_peerMtu > BLE_ATT_HEADER_BYTES)
+                                  ? static_cast<size_t>(_peerMtu - BLE_ATT_HEADER_BYTES)
+                                  : static_cast<size_t>(BLE_MIN_CHUNK_SIZE);
+    const size_t maxChunk = min(static_cast<size_t>(BLE_TX_CHUNK_SIZE), mtuPayload);
+
     size_t offset = 0;
     while (offset < total && _connected) {
-        size_t chunk = min(static_cast<size_t>(BLE_TX_CHUNK_SIZE), total - offset);
+        size_t chunk = min(maxChunk, total - offset);
         s_txChar->setValue(reinterpret_cast<const uint8_t *>(framed.c_str() + offset), chunk);
         s_txChar->notify();
         offset += chunk;

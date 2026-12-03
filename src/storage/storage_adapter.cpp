@@ -1,6 +1,7 @@
 #include "storage_adapter.h"
 #include "../config/hardware_pins.h"
 #include "../config/app_config.h"
+#include "../config/ui_config.h"
 #include <FS.h>
 #include <LittleFS.h>
 #include <SD.h>
@@ -70,7 +71,7 @@ bool StorageAdapter::writeQueueJson(const String &json) {
         return false;
     }
 
-    Serial.printf("[STORAGE] Saved queue (%u bytes) to %s\n",
+    Serial.printf("[STORAGE] Saved data (%u bytes) to %s\n",
                   static_cast<unsigned int>(written),
                   _isSD ? "SD Card" : "LittleFS");
     return true;
@@ -114,4 +115,30 @@ void StorageAdapter::clearWifiCredentials() {
     prefs.remove(PREFS_KEY_STA_PASS);
     prefs.end();
     Serial.println("[STORAGE] Cleared saved Wi-Fi STA credentials.");
+}
+
+bool StorageAdapter::loadSleepEnabled() {
+    prefs.begin(PREFS_NAMESPACE, true);
+    bool en = prefs.getBool(PREFS_KEY_SLEEP_EN, true);
+    prefs.end();
+    return en;
+}
+
+void StorageAdapter::saveSleepEnabled(bool enabled) {
+    prefs.begin(PREFS_NAMESPACE, false);
+    prefs.putBool(PREFS_KEY_SLEEP_EN, enabled);
+    prefs.end();
+}
+
+uint8_t StorageAdapter::loadFrontlight() {
+    prefs.begin(PREFS_NAMESPACE, true);
+    uint8_t lvl = prefs.getUChar(PREFS_KEY_FRONTLIGHT, DEFAULT_FRONTLIGHT);
+    prefs.end();
+    return lvl;
+}
+
+void StorageAdapter::saveFrontlight(uint8_t level) {
+    prefs.begin(PREFS_NAMESPACE, false);
+    prefs.putUChar(PREFS_KEY_FRONTLIGHT, level);
+    prefs.end();
 }
