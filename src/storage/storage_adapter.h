@@ -23,6 +23,9 @@ public:
     uint8_t loadFrontlight();
     void saveFrontlight(uint8_t level);
 
+    uint8_t loadLastOnLightPct();
+    void saveLastOnLightPct(uint8_t pct);
+
     bool isSDCard() const { return _isSD; }
 
 private:

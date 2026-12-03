@@ -7,6 +7,7 @@ enum TouchAction {
     TOUCH_PREV,
     TOUCH_NEXT,
     TOUCH_MENU,
+    TOUCH_LIBRARY,
     TOUCH_LIGHT,
     TOUCH_SLEEP
 };
@@ -15,6 +16,8 @@ class TouchManager {
 public:
     TouchManager();
     bool begin();
+    bool pollTap(int16_t &px, int16_t &py);
+    TouchAction mapBarcodeTap(int16_t px, int16_t py) const;
     TouchAction pollAction();
     bool isAvailable() const { return _available; }
 

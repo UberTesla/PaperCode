@@ -200,12 +200,15 @@ input[type="range"] { width: 100%; accent-color: var(--accent); min-height: 32px
   </label>
   <div class="field">
     <label for="lightRange">Frontlight Brightness: <span id="lightPctText">0%</span></label>
-    <input type="range" id="lightRange" min="0" max="255" step="1" value="0">
+    <input type="range" id="lightRange" min="0" max="100" step="5" value="0">
     <div class="scan-list" style="margin-top:6px;">
-      <button type="button" class="chip" data-light="0">Off</button>
-      <button type="button" class="chip" data-light="64">25%</button>
-      <button type="button" class="chip" data-light="140">55%</button>
-      <button type="button" class="chip" data-light="230">90%</button>
+      <button type="button" class="chip" id="lightDecBtn">-5%</button>
+      <button type="button" class="chip" id="lightIncBtn">+5%</button>
+      <button type="button" class="chip" data-lightpct="0">Off</button>
+      <button type="button" class="chip" data-lightpct="25">25%</button>
+      <button type="button" class="chip" data-lightpct="50">50%</button>
+      <button type="button" class="chip" data-lightpct="75">75%</button>
+      <button type="button" class="chip" data-lightpct="100">100%</button>
     </div>
   </div>
   <div class="dlg-footer">
@@ -537,34 +540,38 @@ document.getElementById('plForm').addEventListener('submit', async (e) => {
   await loadState();
 });
 
+function pwmToPct5(pwm) {
+  return Math.min(100, Math.max(0, Math.round((Number(pwm || 0) * 100) / 255 / 5) * 5));
+}
+function pctToPwm(pct) {
+  return Math.min(255, Math.max(0, Math.round((Number(pct || 0) * 255) / 100)));
+}
+async function setLightPct(pct, save) {
+  const p = Math.min(100, Math.max(0, Math.round(pct / 5) * 5));
+  document.getElementById('lightRange').value = p;
+  document.getElementById('lightPctText').textContent = p + '%';
+  if (save) await api('/api/settings', { frontlight: pctToPwm(p) });
+}
 document.getElementById('openSettingsBtn').addEventListener('click', async () => {
   settingsDlg.showModal();
   const st = await api('/api/settings');
   document.getElementById('deviceInfoBox').innerHTML =
     `<strong>Device:</strong> ${esc(st.deviceName)}<br><strong>MAC:</strong> ${esc(st.mac)}<br><strong>Power:</strong> ${esc(st.battery)}`;
   document.getElementById('sleepEnToggle').checked = !!st.sleepEnabled;
-  const lvl = Number(st.frontlight || 0);
-  document.getElementById('lightRange').value = lvl;
-  document.getElementById('lightPctText').textContent = Math.round((lvl * 100) / 255) + '%';
+  await setLightPct(pwmToPct5(st.frontlight), false);
 });
 document.getElementById('closeSettingsBtn').addEventListener('click', () => settingsDlg.close());
 document.getElementById('sleepEnToggle').addEventListener('change', async (e) => {
   await api('/api/settings', { sleepEnabled: e.target.checked });
   await loadState();
 });
-document.getElementById('lightRange').addEventListener('input', (e) => {
-  document.getElementById('lightPctText').textContent = Math.round((Number(e.target.value) * 100) / 255) + '%';
-});
-document.getElementById('lightRange').addEventListener('change', async (e) => {
-  await api('/api/settings', { frontlight: Number(e.target.value) });
-});
+document.getElementById('lightRange').addEventListener('input', (e) => setLightPct(Number(e.target.value), false));
+document.getElementById('lightRange').addEventListener('change', (e) => setLightPct(Number(e.target.value), true));
+document.getElementById('lightDecBtn').addEventListener('click', () => setLightPct(Number(document.getElementById('lightRange').value) - 5, true));
+document.getElementById('lightIncBtn').addEventListener('click', () => setLightPct(Number(document.getElementById('lightRange').value) + 5, true));
 document.getElementById('settingsDialog').addEventListener('click', async (e) => {
-  const b = e.target.closest('button[data-light]');
-  if (!b) return;
-  const val = Number(b.dataset.light);
-  document.getElementById('lightRange').value = val;
-  document.getElementById('lightPctText').textContent = Math.round((val * 100) / 255) + '%';
-  await api('/api/settings', { frontlight: val });
+  const b = e.target.closest('button[data-lightpct]');
+  if (b) await setLightPct(Number(b.dataset.lightpct), true);
 });
 
 document.getElementById('clearQueueBtn').addEventListener('click', async () => {

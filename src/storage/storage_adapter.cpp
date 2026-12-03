@@ -142,3 +142,20 @@ void StorageAdapter::saveFrontlight(uint8_t level) {
     prefs.putUChar(PREFS_KEY_FRONTLIGHT, level);
     prefs.end();
 }
+
+uint8_t StorageAdapter::loadLastOnLightPct() {
+    prefs.begin(PREFS_NAMESPACE, true);
+    uint8_t pct = prefs.getUChar(PREFS_KEY_LIGHT_LAST, FRONTLIGHT_DEFAULT_ON_PCT);
+    prefs.end();
+    pct = static_cast<uint8_t>(constrain(static_cast<int>(pct), FRONTLIGHT_STEP_PCT, 100));
+    pct = static_cast<uint8_t>(((pct + FRONTLIGHT_STEP_PCT / 2) / FRONTLIGHT_STEP_PCT) * FRONTLIGHT_STEP_PCT);
+    return constrain(pct, FRONTLIGHT_STEP_PCT, 100);
+}
+
+void StorageAdapter::saveLastOnLightPct(uint8_t pct) {
+    uint8_t clean = static_cast<uint8_t>(constrain(static_cast<int>(pct), FRONTLIGHT_STEP_PCT, 100));
+    clean = static_cast<uint8_t>(((clean + FRONTLIGHT_STEP_PCT / 2) / FRONTLIGHT_STEP_PCT) * FRONTLIGHT_STEP_PCT);
+    prefs.begin(PREFS_NAMESPACE, false);
+    prefs.putUChar(PREFS_KEY_LIGHT_LAST, constrain(clean, FRONTLIGHT_STEP_PCT, 100));
+    prefs.end();
+}

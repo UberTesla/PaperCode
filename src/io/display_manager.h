@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include "power_manager.h"
+#include "browser_controller.h"
 #include "../core/queue_manager.h"
 
 struct StatusBarContext {
@@ -24,6 +25,7 @@ public:
     void powerOff();
 
     void showBarcode(const BarcodeItem &item, const StatusBarContext &status);
+    void showBrowser(const BrowserViewState &view);
     void showWifiPortal(const String &ssid, const String &pass, const String &ip, const String &apMac, int clients);
     void showWifiLanPortal(const String &ssid, const String &ip, const String &mdnsHost, const String &staMac);
     void showBlePortal(const String &deviceName, const String &bleMac, bool connected, const String &companionUrl);

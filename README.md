@@ -30,9 +30,12 @@ PaperCode/
 │   │   ├── button_manager.h/.cpp# S3 physical button debounce & click/double-click/long-press FSM
 │   │   ├── device_identity.h/.cpp# ESP32 STA/AP/BLE MAC reader & PaperCode-XXXX identifier builder
 │   │   ├── display_internal.h   # Internal FastEPD sharing header for display modules
-│   │   ├── display_manager.h/.cpp# FastEPD core renderer + status bar (Wi-Fi/BT, Light, Sleep, Charge)
+│   │   ├── display_browser.cpp  # On-device Queue, Library, Playlists, and Settings UI
+│   │   ├── display_manager.h/.cpp# FastEPD core renderer and 4-button barcode footer
 │   │   ├── display_portals.cpp  # Wi-Fi LAN, Wi-Fi Offline AP, and BLE Sync portal screens with MAC
-│   │   ├── power_manager.h/.cpp # Frontlight PWM (GPIO 11), BQ25896 + BQ27220 charging/gauge, deep sleep
+│   │   ├── display_status.cpp   # Status bar renderer (Wi-Fi/BT, Sun/Moon icons, Charging)
+│   │   ├── browser_controller.h/.cpp # Touch controller for on-device Queue/Library/Playlists/Settings
+│   │   ├── power_manager.h/.cpp # Frontlight PWM (GPIO 11, 5% steps), BQ25896 + BQ27220, deep sleep
 │   │   ├── touch_manager.h/.cpp # GT911 edge-triggered landscape touch + top-bar Light/Sleep toggles
 │   │   ├── web_library_routes.cpp# REST routes for Library, Playlists, Queue, and Settings
 │   │   ├── web_server.h/.cpp    # Queue/State REST API & captive portal
@@ -50,11 +53,12 @@ PaperCode/
   - **Long press (2s)**: Reboot back to M5Launcher (`ESP.restart()`)
 - **Touchscreen (`GT911`)**:
   - **Left/Right halves or `< Prev` / `Next >`**: Navigate active queue (or exit Sync mode)
+  - **`Library` footer button**: Open the on-device Browser (`Queue` | `Library` | `Playlists` | `Settings` | `Close`)
   - **Top-left status bar or `Sync` button**: Enter or toggle Sync mode (`Wi-Fi` ↔ `BLE`)
-  - **`LT:...` status pill**: Cycle frontlight brightness (`Off` → `25%` → `55%` → `90%`, remembered across sleep/wake)
-  - **`SLP:ON` / `NO SLEEP` status pill**: Toggle 3-minute auto-sleep (switches to **`SLEEPING`** right before entering deep sleep)
+  - **Sun icon (`Light`)**: Toggle frontlight Off ↔ On at the saved 5%-increment brightness (adjust 0–100% in 5% steps inside `Settings`)
+  - **Moon icon (`Sleep`)**: Toggle 3-minute auto-sleep (slashed moon = disabled; inverted moon + `Zz` right before deep sleep)
 - **Status Bar Indicators**:
-  - Shows active queue position (`[1/5]`), wireless status (`WIFI:LAN`, `WIFI:AP`, `WIFI:AP CON`, `BT:WAITING`, `BT:CONNECTED`), frontlight level, sleep state (`SLP:ON` / `NO SLEEP` / `SLEEPING`), and battery + BQ25896/BQ27220 charging status (`⚡ CHG` / `FULL` / `USB PWR`).
+  - Shows active queue position (`[1/5]`), wireless status (`WIFI:LAN`, `WIFI:AP`, `WIFI:AP CON`, `BT:WAITING`, `BT:CONNECTED`), Sun + 3-bar frontlight icon, Crescent Moon sleep icon, and battery + BQ25896/BQ27220 charging status (`⚡ CHG` / `FULL` / `USB PWR`).
 - **BOOT Button (`GPIO 0`)**: Deep-sleep wake button (advances to next barcode on wake).
 
 ## Wireless Sync Options

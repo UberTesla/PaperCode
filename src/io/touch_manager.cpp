@@ -43,18 +43,19 @@ bool TouchManager::begin() {
 
 static const char *actionName(TouchAction action) {
     switch (action) {
-        case TOUCH_PREV:  return "PREV";
-        case TOUCH_NEXT:  return "NEXT";
-        case TOUCH_MENU:  return "SYNC_MENU";
-        case TOUCH_LIGHT: return "LIGHT_TOGGLE";
-        case TOUCH_SLEEP: return "SLEEP_TOGGLE";
-        default:          return "NONE";
+        case TOUCH_PREV:    return "PREV";
+        case TOUCH_NEXT:    return "NEXT";
+        case TOUCH_MENU:    return "SYNC_MENU";
+        case TOUCH_LIBRARY: return "LIBRARY";
+        case TOUCH_LIGHT:   return "LIGHT_TOGGLE";
+        case TOUCH_SLEEP:   return "SLEEP_TOGGLE";
+        default:            return "NONE";
     }
 }
 
-TouchAction TouchManager::pollAction() {
+bool TouchManager::pollTap(int16_t &px, int16_t &py) {
     if (!_available || millis() < _nextPollTime) {
-        return TOUCH_NONE;
+        return false;
     }
 
     int16_t x[1] = {0};
@@ -70,24 +71,30 @@ TouchAction TouchManager::pollAction() {
             _touchActive = false;
             _releaseStreak = 0;
         }
-        return TOUCH_NONE;
+        return false;
     }
 
     if (touched == 0) {
-        return TOUCH_NONE;
+        return false;
     }
 
     _touchActive = true;
     _releaseStreak = 0;
+    px = x[0];
+    py = y[0];
+    Serial.printf("[TOUCH] Tap at X=%d, Y=%d\n", px, py);
+    return true;
+}
 
-    const int16_t px = x[0];
-    const int16_t py = y[0];
+TouchAction TouchManager::mapBarcodeTap(int16_t px, int16_t py) const {
     TouchAction action = TOUCH_NONE;
 
     if (py >= TOUCH_ZONE_NAV_MIN_Y) {
-        if (px < TOUCH_ZONE_PREV_MAX_X) {
+        if (px < TOUCH_NAV4_PREV_MAX_X) {
             action = TOUCH_PREV;
-        } else if (px <= TOUCH_ZONE_MENU_MAX_X) {
+        } else if (px <= TOUCH_NAV4_LIB_MAX_X) {
+            action = TOUCH_LIBRARY;
+        } else if (px <= TOUCH_NAV4_SYNC_MAX_X) {
             action = TOUCH_MENU;
         } else {
             action = TOUCH_NEXT;
@@ -106,6 +113,15 @@ TouchAction TouchManager::pollAction() {
         action = (px < DISPLAY_WIDTH / 2) ? TOUCH_PREV : TOUCH_NEXT;
     }
 
-    Serial.printf("[TOUCH] Tap at X=%d, Y=%d -> %s\n", px, py, actionName(action));
+    Serial.printf("[TOUCH] Mapped barcode action -> %s\n", actionName(action));
     return action;
+}
+
+TouchAction TouchManager::pollAction() {
+    int16_t px = 0;
+    int16_t py = 0;
+    if (!pollTap(px, py)) {
+        return TOUCH_NONE;
+    }
+    return mapBarcodeTap(px, py);
 }

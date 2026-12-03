@@ -98,105 +98,21 @@ void DisplayManager::drawCenteredText(
     epaper.drawString(renderText.c_str(), startX, drawY);
 }
 
-void DisplayManager::drawPill(int32_t x, int32_t y, int32_t w, int32_t h, const String &label, bool inverted) {
-    if (inverted) {
-        epaper.fillRect(x, y, w, h, BBEP_BLACK);
-    } else {
-        epaper.fillRect(x, y, w, h, BBEP_WHITE);
-        epaper.drawRect(x, y, w, h, BBEP_BLACK);
-    }
-    drawCenteredText(label, y + 8, x + 4, x + w - 4, false, inverted ? BBEP_WHITE : BBEP_BLACK);
-}
-
-void DisplayManager::drawBatteryAndCharge(const PowerStatus &ps) {
-    // Draw lightning bolt icon in gap before battery when actively charging
-    if (ps.chargeState == CHARGE_CHARGING) {
-        const int32_t bx = UI_BATT_ICON_X - 13;
-        const int32_t by = UI_BATT_ICON_Y;
-        epaper.fillRect(bx + 4, by + 1, 4, 3, BBEP_BLACK);
-        epaper.fillRect(bx + 2, by + 4, 5, 3, BBEP_BLACK);
-        epaper.fillRect(bx + 1, by + 7, 8, 2, BBEP_BLACK);
-        epaper.fillRect(bx + 4, by + 9, 5, 3, BBEP_BLACK);
-        epaper.fillRect(bx + 3, by + 12, 4, 3, BBEP_BLACK);
-    }
-
-    epaper.drawRect(UI_BATT_ICON_X, UI_BATT_ICON_Y, UI_BATT_ICON_W, UI_BATT_ICON_H, BBEP_BLACK);
-    epaper.fillRect(UI_BATT_ICON_X + UI_BATT_ICON_W, UI_BATT_ICON_Y + 4, 3, 8, BBEP_BLACK);
-    const int fillW = ps.hasBattery ? map(ps.percent, 0, 100, 0, UI_BATT_ICON_W - 6) : (UI_BATT_ICON_W - 6);
-    if (fillW > 0) {
-        epaper.fillRect(UI_BATT_ICON_X + 3, UI_BATT_ICON_Y + 3, fillW, UI_BATT_ICON_H - 6, BBEP_BLACK);
-    }
-
-    char battStr[24];
-    if (!ps.hasBattery) {
-        snprintf(battStr, sizeof(battStr), (ps.chargeState == CHARGE_CHARGING) ? "CHG USB" : "USB PWR");
-    } else if (ps.chargeState == CHARGE_CHARGING) {
-        snprintf(battStr, sizeof(battStr), "CHG %d%%", ps.percent);
-    } else if (ps.chargeState == CHARGE_FULL) {
-        snprintf(battStr, sizeof(battStr), "FULL %d%%", ps.percent);
-    } else {
-        snprintf(battStr, sizeof(battStr), "%d%% %.1fV", ps.percent, ps.voltageV);
-    }
-
-    epaper.setFont(FONT_12x16);
-    epaper.setTextColor(BBEP_BLACK, BBEP_TRANSPARENT);
-    epaper.drawString(battStr, UI_BATT_TEXT_X, UI_STATUS_TEXT_Y);
-}
-
-void DisplayManager::drawStatusBar(const StatusBarContext &ctx) {
-    epaper.fillRect(0, 0, DISPLAY_WIDTH, UI_STATUS_BAR_H, BBEP_WHITE);
-    epaper.drawLine(0, UI_STATUS_BAR_H, DISPLAY_WIDTH - 1, UI_STATUS_BAR_H, BBEP_BLACK);
-
-    epaper.setFont(FONT_12x16);
-    epaper.setTextColor(BBEP_BLACK, BBEP_TRANSPARENT);
-
-    char badge[24];
-    const unsigned int cur = (ctx.total == 0) ? 0U : static_cast<unsigned int>(ctx.index + 1);
-    snprintf(badge, sizeof(badge), "[%u/%u]", cur, static_cast<unsigned int>(ctx.total));
-    epaper.drawString(badge, UI_BADGE_X, UI_STATUS_TEXT_Y);
-
-    if (ctx.connBadge.length() > 0) {
-        drawPill(UI_CONN_MIN_X, UI_PILL_Y, UI_CONN_MAX_X - UI_CONN_MIN_X, UI_PILL_H, ctx.connBadge, ctx.connInverted);
-    } else {
-        String storText = ctx.isSD ? "SD" : "FLASH";
-        if (ctx.playlistName.length() > 0) {
-            storText += " | " + ctx.playlistName;
-        }
-        drawCenteredText(storText, UI_STATUS_TEXT_Y, UI_CONN_MIN_X, UI_CONN_MAX_X, false, BBEP_BLACK);
-    }
-
-    char lightStr[16];
-    if (ctx.frontlight == 0) {
-        snprintf(lightStr, sizeof(lightStr), "LT:OFF");
-    } else {
-        int pct = (static_cast<int>(ctx.frontlight) * 100 + 127) / 255;
-        snprintf(lightStr, sizeof(lightStr), "LT:%d%%", pct);
-    }
-    drawPill(UI_LIGHT_X, UI_PILL_Y, UI_LIGHT_W, UI_PILL_H, lightStr, ctx.frontlight > 0);
-
-    if (ctx.sleeping) {
-        drawPill(UI_SLEEP_X, UI_PILL_Y, UI_SLEEP_W, UI_PILL_H, "SLEEPING", true);
-    } else if (ctx.sleepEnabled) {
-        drawPill(UI_SLEEP_X, UI_PILL_Y, UI_SLEEP_W, UI_PILL_H, "SLP:ON", false);
-    } else {
-        drawPill(UI_SLEEP_X, UI_PILL_Y, UI_SLEEP_W, UI_PILL_H, "NO SLEEP", false);
-    }
-
-    drawBatteryAndCharge(ctx.power);
-}
-
 void DisplayManager::drawNavigationBar() {
     epaper.drawLine(0, UI_NAV_TOP_Y, DISPLAY_WIDTH - 1, UI_NAV_TOP_Y, BBEP_BLACK);
     epaper.fillRect(0, UI_NAV_TOP_Y + 1, DISPLAY_WIDTH, DISPLAY_HEIGHT - UI_NAV_TOP_Y - 1, BBEP_WHITE);
 
-    epaper.drawRect(UI_NAV_PREV_X, UI_NAV_BTN_Y, UI_NAV_PREV_W, UI_NAV_BTN_H, BBEP_BLACK);
-    drawCenteredText("< Prev (Tap)", UI_NAV_TEXT_Y, UI_NAV_PREV_X, UI_NAV_PREV_X + UI_NAV_PREV_W, false, BBEP_BLACK);
+    epaper.drawRect(UI_NAV4_PREV_X, UI_NAV_BTN_Y, UI_NAV4_PREV_W, UI_NAV_BTN_H, BBEP_BLACK);
+    drawCenteredText("< Prev", UI_NAV_TEXT_Y, UI_NAV4_PREV_X, UI_NAV4_PREV_X + UI_NAV4_PREV_W, false, BBEP_BLACK);
 
-    epaper.drawRect(UI_NAV_MENU_X, UI_NAV_BTN_Y, UI_NAV_MENU_W, UI_NAV_BTN_H, BBEP_BLACK);
-    drawCenteredText("Sync (2x S3)", UI_NAV_TEXT_Y, UI_NAV_MENU_X, UI_NAV_MENU_X + UI_NAV_MENU_W, false, BBEP_BLACK);
+    epaper.drawRect(UI_NAV4_LIB_X, UI_NAV_BTN_Y, UI_NAV4_LIB_W, UI_NAV_BTN_H, BBEP_BLACK);
+    drawCenteredText("Library", UI_NAV_TEXT_Y, UI_NAV4_LIB_X, UI_NAV4_LIB_X + UI_NAV4_LIB_W, false, BBEP_BLACK);
 
-    epaper.drawRect(UI_NAV_NEXT_X, UI_NAV_BTN_Y, UI_NAV_NEXT_W, UI_NAV_BTN_H, BBEP_BLACK);
-    drawCenteredText("Next > (S3)", UI_NAV_TEXT_Y, UI_NAV_NEXT_X, UI_NAV_NEXT_X + UI_NAV_NEXT_W, false, BBEP_BLACK);
+    epaper.drawRect(UI_NAV4_SYNC_X, UI_NAV_BTN_Y, UI_NAV4_SYNC_W, UI_NAV_BTN_H, BBEP_BLACK);
+    drawCenteredText("Sync (2x S3)", UI_NAV_TEXT_Y, UI_NAV4_SYNC_X, UI_NAV4_SYNC_X + UI_NAV4_SYNC_W, false, BBEP_BLACK);
+
+    epaper.drawRect(UI_NAV4_NEXT_X, UI_NAV_BTN_Y, UI_NAV4_NEXT_W, UI_NAV_BTN_H, BBEP_BLACK);
+    drawCenteredText("Next > (S3)", UI_NAV_TEXT_Y, UI_NAV4_NEXT_X, UI_NAV4_NEXT_X + UI_NAV4_NEXT_W, false, BBEP_BLACK);
 }
 
 void DisplayManager::drawSyncFooter(const String &centerLabel) {

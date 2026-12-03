@@ -87,7 +87,10 @@ bool BleManager::processExtendedJsonCommand(const String &cmd, const String &jso
             int val = constrain(doc["frontlight"].as<int>(), 0, 255);
             uint8_t lvl = static_cast<uint8_t>(val);
             Power.setFrontlight(lvl);
-            Storage.saveFrontlight(lvl);
+            Storage.saveFrontlight(Power.getFrontlight());
+            if (Power.getFrontlightPercent() > 0) {
+                Storage.saveLastOnLightPct(Power.getFrontlightPercent());
+            }
         }
         _needsSettingsRefresh = true;
         sendSettingsResponse();

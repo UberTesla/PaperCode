@@ -22,9 +22,14 @@ public:
     PowerManager();
     bool begin();
 
+    static uint8_t percentToPwm(uint8_t pct);
+    static uint8_t pwmToPercent(uint8_t pwm);
+
     void setFrontlight(uint8_t brightness);
+    void setFrontlightPercent(uint8_t pct);
     uint8_t getFrontlight() const { return _frontlight; }
-    uint8_t cycleFrontlight();
+    uint8_t getFrontlightPercent() const { return _frontlightPct; }
+    uint8_t stepFrontlightPercent(int deltaPct);
 
     PowerStatus readPowerStatus();
     String formatBatteryText(const PowerStatus &st) const;
@@ -38,6 +43,7 @@ public:
 
 private:
     uint8_t _frontlight;
+    uint8_t _frontlightPct;
     bool readBQ27220Word(uint8_t reg, uint16_t &value);
     bool readBQ25896Reg(uint8_t reg, uint8_t &value);
 };

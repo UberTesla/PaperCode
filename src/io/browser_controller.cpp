@@ -1,0 +1,225 @@
+#include "browser_controller.h"
+#include "../config/ui_config.h"
+#include "../core/queue_manager.h"
+#include "../storage/storage_adapter.h"
+
+BrowserController Browser;
+
+BrowserController::BrowserController()
+    : _tab(TAB_LIBRARY), _page(0), _confirmDeleteIdx(-1) {}
+
+void BrowserController::open(BrowserTab tab) {
+    _tab = tab;
+    _page = 0;
+    _confirmDeleteIdx = -1;
+}
+
+BrowserViewState BrowserController::buildViewState(bool sleepEnabled) const {
+    BrowserViewState view;
+    view.tab = _tab;
+    view.page = _page;
+    view.confirmDeleteIdx = _confirmDeleteIdx;
+    view.sleepEnabled = sleepEnabled;
+    view.lightPct = Power.getFrontlightPercent();
+    view.power = Power.readPowerStatus();
+    return view;
+}
+
+size_t BrowserController::getTotalItemsForTab() const {
+    if (_tab == TAB_QUEUE) return Queue.count();
+    if (_tab == TAB_LIBRARY) return Queue.getLibrary().size();
+    if (_tab == TAB_PLAYLISTS) return Queue.getPlaylists().size();
+    return 0;
+}
+
+void BrowserController::handleFooterPaging(int16_t px, size_t totalItems) {
+    const size_t totalPages = max<size_t>(1, (totalItems + UI_BR_ITEMS_PER_PAGE - 1) / UI_BR_ITEMS_PER_PAGE);
+    if (px < TOUCH_ZONE_PREV_MAX_X && _page > 0) {
+        _page--;
+        _confirmDeleteIdx = -1;
+    } else if (px > TOUCH_ZONE_MENU_MAX_X && (_page + 1) < totalPages) {
+        _page++;
+        _confirmDeleteIdx = -1;
+    }
+}
+
+BrowserResult BrowserController::handleTap(int16_t px, int16_t py, bool &sleepEnabled) {
+    if (py <= UI_BR_TAB_H) {
+        _confirmDeleteIdx = -1;
+        for (int i = 0; i < UI_BR_TAB_COUNT; i++) {
+            if (px >= UI_BR_TAB_BOUNDS[i] && px < UI_BR_TAB_BOUNDS[i + 1]) {
+                if (i == 4) return BR_CLOSE_SHOW_BARCODE;
+                _tab = static_cast<BrowserTab>(i);
+                _page = 0;
+                return BR_STAY;
+            }
+        }
+        return BR_STAY;
+    }
+
+    if (_tab == TAB_QUEUE) return handleQueueTap(px, py);
+    if (_tab == TAB_LIBRARY) return handleLibraryTap(px, py);
+    if (_tab == TAB_PLAYLISTS) return handlePlaylistTap(px, py);
+    return handleSettingsTap(px, py, sleepEnabled);
+}
+
+BrowserResult BrowserController::handleQueueTap(int16_t px, int16_t py) {
+    const size_t total = Queue.count();
+    if (py >= TOUCH_ZONE_NAV_MIN_Y) {
+        if (px >= TOUCH_ZONE_PREV_MAX_X && px <= TOUCH_ZONE_MENU_MAX_X) {
+            Queue.clearQueue();
+            _page = 0;
+        } else {
+            handleFooterPaging(px, total);
+        }
+        return BR_STAY;
+    }
+
+    const int row = (py - UI_BR_LIST_Y) / UI_BR_ROW_STEP;
+    const size_t idx = _page * UI_BR_ITEMS_PER_PAGE + static_cast<size_t>(row);
+    if (row < 0 || row >= UI_BR_ITEMS_PER_PAGE || idx >= total) return BR_STAY;
+
+    if (px < UI_BR_Q_UP_MIN_X) {
+        Queue.setActiveIndex(static_cast<int>(idx));
+        return BR_CLOSE_SHOW_BARCODE;
+    }
+    if (px <= UI_BR_Q_UP_MAX_X && idx > 0) {
+        Queue.move(idx, idx - 1);
+    } else if (px >= UI_BR_Q_DN_MIN_X && px <= UI_BR_Q_DN_MAX_X && (idx + 1) < total) {
+        Queue.move(idx, idx + 1);
+    } else if (px >= UI_BR_Q_REM_MIN_X && px <= UI_BR_Q_REM_MAX_X) {
+        Queue.remove(idx);
+        const size_t newTotal = Queue.count();
+        if (_page > 0 && _page * UI_BR_ITEMS_PER_PAGE >= newTotal) _page--;
+    }
+    return BR_STAY;
+}
+
+BrowserResult BrowserController::handleLibraryTap(int16_t px, int16_t py) {
+    const auto &lib = Queue.getLibrary();
+    if (py >= TOUCH_ZONE_NAV_MIN_Y) {
+        if (px >= TOUCH_ZONE_PREV_MAX_X && px <= TOUCH_ZONE_MENU_MAX_X) {
+            return BR_ENTER_WIFI;
+        }
+        handleFooterPaging(px, lib.size());
+        return BR_STAY;
+    }
+
+    const int row = (py - UI_BR_LIST_Y) / UI_BR_ROW_STEP;
+    const size_t idx = _page * UI_BR_ITEMS_PER_PAGE + static_cast<size_t>(row);
+    if (row < 0 || row >= UI_BR_ITEMS_PER_PAGE || idx >= lib.size()) return BR_STAY;
+
+    const String id = lib[idx].id;
+    if (px < UI_BR_L_ADD_MIN_X) {
+        _confirmDeleteIdx = -1;
+        const auto &qIds = Queue.getQueueIds();
+        int qIdx = -1;
+        for (size_t i = 0; i < qIds.size(); i++) {
+            if (qIds[i] == id) { qIdx = static_cast<int>(i); break; }
+        }
+        if (qIdx < 0) {
+            Queue.addToQueueById(id);
+            qIdx = static_cast<int>(Queue.count()) - 1;
+        }
+        Queue.setActiveIndex(max(0, qIdx));
+        return BR_CLOSE_SHOW_BARCODE;
+    }
+    if (px <= UI_BR_L_ADD_MAX_X) {
+        _confirmDeleteIdx = -1;
+        Queue.addToQueueById(id);
+    } else if (px >= UI_BR_L_DEL_MIN_X && px <= UI_BR_L_DEL_MAX_X) {
+        if (_confirmDeleteIdx == row) {
+            Queue.deleteLibraryItem(id);
+            _confirmDeleteIdx = -1;
+            if (_page > 0 && _page * UI_BR_ITEMS_PER_PAGE >= Queue.getLibrary().size()) _page--;
+        } else {
+            _confirmDeleteIdx = row;
+        }
+    }
+    return BR_STAY;
+}
+
+BrowserResult BrowserController::handlePlaylistTap(int16_t px, int16_t py) {
+    const auto &pls = Queue.getPlaylists();
+    if (py >= TOUCH_ZONE_NAV_MIN_Y) {
+        if (px >= TOUCH_ZONE_PREV_MAX_X && px <= TOUCH_ZONE_MENU_MAX_X) {
+            _confirmDeleteIdx = -1;
+            if (!Queue.getQueueIds().empty()) {
+                BarcodePlaylist pl;
+                pl.name = "Queue #" + String(pls.size() + 1);
+                pl.itemIds = Queue.getQueueIds();
+                Queue.upsertPlaylist(pl);
+            }
+        } else {
+            handleFooterPaging(px, pls.size());
+        }
+        return BR_STAY;
+    }
+
+    const int row = (py - UI_BR_LIST_Y) / UI_BR_ROW_STEP;
+    const size_t idx = _page * UI_BR_ITEMS_PER_PAGE + static_cast<size_t>(row);
+    if (row < 0 || row >= UI_BR_ITEMS_PER_PAGE || idx >= pls.size()) return BR_STAY;
+
+    const String id = pls[idx].id;
+    if (px < UI_BR_P_ADD_MIN_X) {
+        _confirmDeleteIdx = -1;
+        Queue.loadPlaylistToQueue(id, false);
+        return BR_CLOSE_SHOW_BARCODE;
+    }
+    if (px <= UI_BR_P_ADD_MAX_X) {
+        _confirmDeleteIdx = -1;
+        Queue.loadPlaylistToQueue(id, true);
+    } else if (px >= UI_BR_P_DEL_MIN_X && px <= UI_BR_P_DEL_MAX_X) {
+        if (_confirmDeleteIdx == row) {
+            Queue.deletePlaylist(id);
+            _confirmDeleteIdx = -1;
+            if (_page > 0 && _page * UI_BR_ITEMS_PER_PAGE >= Queue.getPlaylists().size()) _page--;
+        } else {
+            _confirmDeleteIdx = row;
+        }
+    }
+    return BR_STAY;
+}
+
+BrowserResult BrowserController::handleSettingsTap(int16_t px, int16_t py, bool &sleepEnabled) {
+    if (py >= TOUCH_ZONE_NAV_MIN_Y) {
+        if (px < UI_SET_FOOT_BLE_X) return BR_ENTER_WIFI;
+        if (px < UI_SET_FOOT_REBOOT_X) return BR_ENTER_BLE;
+        return BR_REBOOT;
+    }
+
+    auto applyPct = [](uint8_t pct) {
+        Power.setFrontlightPercent(pct);
+        Storage.saveFrontlight(Power.getFrontlight());
+        if (Power.getFrontlightPercent() > 0) {
+            Storage.saveLastOnLightPct(Power.getFrontlightPercent());
+        }
+    };
+
+    if (py >= (UI_SET_BAR_Y - 12) && py <= (UI_SET_BAR_Y + UI_SET_BAR_H + 12) &&
+        px >= (UI_SET_BAR_X - 10) && px <= (UI_SET_BAR_X + UI_SET_BAR_W + 10)) {
+        const int segW = UI_SET_BAR_W / UI_SET_BAR_STEPS;
+        const int step = constrain((px - UI_SET_BAR_X + segW / 2) / segW, 0, UI_SET_BAR_STEPS);
+        applyPct(static_cast<uint8_t>(step * FRONTLIGHT_STEP_PCT));
+        return BR_STAY;
+    }
+
+    if (py >= (UI_SET_STEP_BTN_Y - 6) && py <= (UI_SET_STEP_BTN_Y + UI_SET_STEP_BTN_H + 6)) {
+        if (px >= UI_SET_BTN_OFF_X && px <= UI_SET_BTN_OFF_X + UI_SET_BTN_OFF_W) {
+            applyPct(0);
+        } else if (px >= UI_SET_BTN_DEC_X && px <= UI_SET_BTN_DEC_X + UI_SET_BTN_DEC_W) {
+            applyPct(Power.stepFrontlightPercent(-FRONTLIGHT_STEP_PCT));
+        } else if (px >= UI_SET_BTN_INC_X && px <= UI_SET_BTN_INC_X + UI_SET_BTN_INC_W) {
+            applyPct(Power.stepFrontlightPercent(FRONTLIGHT_STEP_PCT));
+        } else if (px >= UI_SET_BTN_MAX_X && px <= UI_SET_BTN_MAX_X + UI_SET_BTN_MAX_W) {
+            applyPct(100);
+        }
+        return BR_STAY;
+    }
+
+    if (py >= UI_SET_SLEEP_BOX_Y && py <= UI_SET_SLEEP_BOX_Y + UI_SET_SLEEP_BOX_H) {
+        sleepEnabled = !sleepEnabled;
+        Storage.saveSleepEnabled(sleepEnabled);
+    }
+    return BR_STAY;
+}

@@ -46,6 +46,7 @@
 #define PREFS_KEY_STA_PASS       "sta_pass"
 #define PREFS_KEY_SLEEP_EN       "sleep_en"
 #define PREFS_KEY_FRONTLIGHT     "frontlight"
+#define PREFS_KEY_LIGHT_LAST     "light_last"
 #define PREFS_KEY_ACTIVE_PL      "active_pl"
 
 // Power & Input Timing

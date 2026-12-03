@@ -7,21 +7,19 @@
 #include "io/display_manager.h"
 #include "io/touch_manager.h"
 #include "io/button_manager.h"
+#include "io/browser_controller.h"
 #include "io/device_identity.h"
 #include "io/web_server.h"
 #include "io/ble_manager.h"
 
-enum SyncMode {
-    SYNC_OFF = 0,
-    SYNC_WIFI,
-    SYNC_BLE
-};
+enum SyncMode { SYNC_OFF = 0, SYNC_WIFI, SYNC_BLE };
 
 static uint32_t lastActivityTime = 0;
 static uint32_t lastPowerPollTime = 0;
 static SyncMode syncMode = SYNC_OFF;
 static bool sleepEnabled = true;
 static bool viewingBarcode = true;
+static bool browserOpen = false;
 static bool lastWifiClientActive = false;
 static PowerStatus lastShownPower = {false, 0.0f, 0, CHARGE_NONE, 0};
 
@@ -35,23 +33,14 @@ static StatusBarContext buildStatusBarCtx(bool sleeping) {
     ctx.sleepEnabled = sleepEnabled;
     ctx.sleeping = sleeping;
     ctx.power = Power.readPowerStatus();
-
     if (syncMode == SYNC_WIFI) {
-        const bool clientActive = WebManager.hasActiveClient();
-        if (WebManager.isStaMode()) {
-            ctx.connBadge = clientActive ? "WIFI:LAN CON" : "WIFI:LAN";
-            ctx.connInverted = true;
-        } else {
-            ctx.connBadge = clientActive ? "WIFI:AP CON" : "WIFI:AP";
-            ctx.connInverted = clientActive;
-        }
+        const bool active = WebManager.hasActiveClient();
+        ctx.connBadge = WebManager.isStaMode() ? (active ? "WIFI:LAN CON" : "WIFI:LAN")
+                                               : (active ? "WIFI:AP CON" : "WIFI:AP");
+        ctx.connInverted = WebManager.isStaMode() || active;
     } else if (syncMode == SYNC_BLE) {
-        const bool bleCon = BleSync.isConnected();
-        ctx.connBadge = bleCon ? "BT:CONNECTED" : "BT:WAITING";
-        ctx.connInverted = bleCon;
-    } else {
-        ctx.connBadge = "";
-        ctx.connInverted = false;
+        ctx.connBadge = BleSync.isConnected() ? "BT:CONNECTED" : "BT:WAITING";
+        ctx.connInverted = BleSync.isConnected();
     }
     return ctx;
 }
@@ -60,41 +49,38 @@ static void refreshActiveBarcode() {
     StatusBarContext ctx = buildStatusBarCtx(false);
     lastShownPower = ctx.power;
     viewingBarcode = true;
+    browserOpen = false;
     Display.showBarcode(Queue.getCurrent(), ctx);
+    lastActivityTime = millis();
+}
+
+static void refreshBrowser() {
+    browserOpen = true;
+    viewingBarcode = false;
+    Display.showBrowser(Browser.buildViewState(sleepEnabled));
     lastActivityTime = millis();
 }
 
 static void showActiveWifiPortal() {
     viewingBarcode = false;
+    browserOpen = false;
     lastWifiClientActive = WebManager.hasActiveClient();
     if (WebManager.isStaMode()) {
-        Display.showWifiLanPortal(
-            WebManager.getConnectedSsid(),
-            WebManager.getIpAddress(),
-            WIFI_MDNS_HOST,
-            DeviceIdentity::getWifiStaMac()
-        );
+        Display.showWifiLanPortal(WebManager.getConnectedSsid(), WebManager.getIpAddress(),
+                                  WIFI_MDNS_HOST, DeviceIdentity::getWifiStaMac());
     } else {
-        Display.showWifiPortal(
-            DeviceIdentity::getSoftApSsid(),
-            WIFI_AP_PASS,
-            WebManager.getIpAddress(),
-            DeviceIdentity::getWifiApMac(),
-            WebManager.getApClientCount()
-        );
+        Display.showWifiPortal(DeviceIdentity::getSoftApSsid(), WIFI_AP_PASS, WebManager.getIpAddress(),
+                               DeviceIdentity::getWifiApMac(), WebManager.getApClientCount());
     }
 }
 
 static void enterWifiMode() {
-    Serial.println("[MODE] Entering Wi-Fi Sync Mode");
     BleSync.stop();
     WebManager.stop();
-
     String savedSsid, savedPass;
     if (Storage.loadWifiCredentials(savedSsid, savedPass)) {
         Display.showMessage("Connecting Wi-Fi...", savedSsid);
     }
-
     syncMode = SYNC_WIFI;
     WebManager.start();
     showActiveWifiPortal();
@@ -102,65 +88,77 @@ static void enterWifiMode() {
 }
 
 static void enterBleMode() {
-    Serial.println("[MODE] Entering BLE Sync Mode");
     WebManager.stop();
     BleSync.stop();
-
     syncMode = SYNC_BLE;
     viewingBarcode = false;
+    browserOpen = false;
     BleSync.start();
-    Display.showBlePortal(
-        DeviceIdentity::getBleDeviceName(),
-        DeviceIdentity::getBleMac(),
-        BleSync.isConnected(),
-        BLE_COMPANION_URL
-    );
+    Display.showBlePortal(DeviceIdentity::getBleDeviceName(), DeviceIdentity::getBleMac(),
+                          BleSync.isConnected(), BLE_COMPANION_URL);
     lastActivityTime = millis();
 }
 
 static void exitSyncMode() {
     if (syncMode == SYNC_OFF) return;
-    Serial.println("[MODE] Exiting Sync Mode");
     WebManager.stop();
     BleSync.stop();
     syncMode = SYNC_OFF;
     refreshActiveBarcode();
 }
 
-static void toggleSyncRadio() {
-    if (syncMode == SYNC_WIFI) enterBleMode();
-    else enterWifiMode();
+static void rebootToLauncher() {
+    WebManager.stop();
+    BleSync.stop();
+    Display.showMessage("Rebooting...", "Returning to M5Launcher");
+    delay(REBOOT_NOTICE_MS);
+    ESP.restart();
+}
+
+static void toggleFrontlightOnOff() {
+    if (Power.getFrontlightPercent() > 0) {
+        Storage.saveLastOnLightPct(Power.getFrontlightPercent());
+        Power.setFrontlightPercent(0);
+    } else {
+        Power.setFrontlightPercent(Storage.loadLastOnLightPct());
+    }
+    Storage.saveFrontlight(Power.getFrontlight());
+    if (viewingBarcode) refreshActiveBarcode();
 }
 
 static void handleButtonEvent(ButtonEvent ev) {
     if (ev == BTN_NONE) return;
     lastActivityTime = millis();
-
     if (ev == BTN_SINGLE_CLICK) {
-        Serial.println("[BTN] S3 single click");
-        if (syncMode != SYNC_OFF) {
-            exitSyncMode();
-            return;
-        }
+        if (browserOpen) { refreshActiveBarcode(); return; }
+        if (syncMode != SYNC_OFF) { exitSyncMode(); return; }
         Queue.next();
         refreshActiveBarcode();
     } else if (ev == BTN_DOUBLE_CLICK) {
-        Serial.println("[BTN] S3 double-click -> Switch Sync Mode");
-        toggleSyncRadio();
+        browserOpen = false;
+        if (syncMode == SYNC_WIFI) enterBleMode();
+        else enterWifiMode();
     } else if (ev == BTN_LONG_PRESS) {
-        Serial.println("[BTN] S3 long press -> Returning to M5Launcher...");
-        WebManager.stop();
-        BleSync.stop();
-        Display.showMessage("Rebooting...", "Returning to M5Launcher");
-        delay(REBOOT_NOTICE_MS);
-        ESP.restart();
+        rebootToLauncher();
     }
 }
 
-static void handleTouchAction(TouchAction action) {
-    if (action == TOUCH_NONE) return;
+static void handleTouchInput() {
+    int16_t px = 0, py = 0;
+    if (!Touch.pollTap(px, py)) return;
     lastActivityTime = millis();
 
+    if (browserOpen) {
+        BrowserResult res = Browser.handleTap(px, py, sleepEnabled);
+        if (res == BR_STAY) refreshBrowser();
+        else if (res == BR_CLOSE_SHOW_BARCODE) refreshActiveBarcode();
+        else if (res == BR_ENTER_WIFI) enterWifiMode();
+        else if (res == BR_ENTER_BLE) enterBleMode();
+        else if (res == BR_REBOOT) rebootToLauncher();
+        return;
+    }
+
+    const TouchAction action = Touch.mapBarcodeTap(px, py);
     if (action == TOUCH_PREV) {
         if (syncMode != SYNC_OFF) { exitSyncMode(); return; }
         Queue.prev();
@@ -170,16 +168,17 @@ static void handleTouchAction(TouchAction action) {
         Queue.next();
         refreshActiveBarcode();
     } else if (action == TOUCH_MENU) {
-        toggleSyncRadio();
+        if (syncMode == SYNC_WIFI) enterBleMode();
+        else enterWifiMode();
+    } else if (action == TOUCH_LIBRARY) {
+        if (syncMode != SYNC_OFF) { WebManager.stop(); BleSync.stop(); syncMode = SYNC_OFF; }
+        Browser.open(TAB_LIBRARY);
+        refreshBrowser();
     } else if (action == TOUCH_LIGHT) {
-        uint8_t nextLight = Power.cycleFrontlight();
-        Storage.saveFrontlight(nextLight);
-        Serial.printf("[LIGHT] Frontlight set to %u\n", static_cast<unsigned int>(nextLight));
-        if (viewingBarcode) refreshActiveBarcode();
+        toggleFrontlightOnOff();
     } else if (action == TOUCH_SLEEP) {
         sleepEnabled = !sleepEnabled;
         Storage.saveSleepEnabled(sleepEnabled);
-        Serial.printf("[POWER] Auto-sleep %s\n", sleepEnabled ? "ENABLED" : "DISABLED");
         if (viewingBarcode) refreshActiveBarcode();
     }
 }
@@ -187,33 +186,16 @@ static void handleTouchAction(TouchAction action) {
 void setup() {
     Serial.begin(115200);
     delay(300);
-
-    Serial.println("\n=======================================================");
-    Serial.println("  PaperCode (LilyGO T5-4.7 E-Paper S3 Pro)");
-    Serial.println("=======================================================");
-
     Power.begin();
     Display.begin();
     Storage.begin();
 
     sleepEnabled = Storage.loadSleepEnabled();
-    const uint8_t savedLight = Storage.loadFrontlight();
-    Power.setFrontlight(savedLight);
-
-    PowerStatus ps = Power.readPowerStatus();
-    Serial.printf("[POWER] %s | Sleep=%s | Light=%u\n",
-                  Power.formatBatteryText(ps).c_str(),
-                  sleepEnabled ? "ON" : "OFF",
-                  static_cast<unsigned int>(savedLight));
-
+    Power.setFrontlight(Storage.loadFrontlight());
     Queue.begin();
     Touch.begin();
 
-    if (Power.wasWokenByButton()) {
-        Serial.println("[WAKEUP] Button wake detected -> advancing queue");
-        Queue.next();
-    }
-
+    if (Power.wasWokenByButton()) Queue.next();
     refreshActiveBarcode();
     lastActivityTime = millis();
     lastPowerPollTime = millis();
@@ -221,66 +203,43 @@ void setup() {
 
 void loop() {
     handleButtonEvent(S3Button.poll(Display.readExpanderButtonS3()));
-    handleTouchAction(Touch.pollAction());
+    handleTouchInput();
 
     if (syncMode == SYNC_WIFI) {
         WebManager.handle();
         lastActivityTime = millis();
-
         const bool clientNow = WebManager.hasActiveClient();
         if (clientNow != lastWifiClientActive) {
             lastWifiClientActive = clientNow;
             if (viewingBarcode) refreshActiveBarcode();
             else if (!WebManager.isStaMode()) showActiveWifiPortal();
         }
-        if (WebManager.shouldPreview()) {
-            WebManager.clearPreviewFlag();
-            refreshActiveBarcode();
-        }
+        if (WebManager.shouldPreview()) { WebManager.clearPreviewFlag(); refreshActiveBarcode(); }
         if (WebManager.shouldRefreshSettings()) {
             WebManager.clearSettingsRefreshFlag();
             sleepEnabled = Storage.loadSleepEnabled();
             if (viewingBarcode) refreshActiveBarcode();
         }
-        if (WebManager.shouldReconnectWifi()) {
-            WebManager.clearReconnectFlag();
-            enterWifiMode();
-        }
-        if (WebManager.shouldExitWifi()) {
-            WebManager.clearExitFlag();
-            exitSyncMode();
-        }
+        if (WebManager.shouldReconnectWifi()) { WebManager.clearReconnectFlag(); enterWifiMode(); }
+        if (WebManager.shouldExitWifi()) { WebManager.clearExitFlag(); exitSyncMode(); }
     } else if (syncMode == SYNC_BLE) {
         BleSync.handle();
         lastActivityTime = millis();
-
         if (BleSync.consumeConnectionChanged()) {
-            if (viewingBarcode) {
-                refreshActiveBarcode();
-            } else {
-                Display.showBlePortal(
-                    DeviceIdentity::getBleDeviceName(),
-                    DeviceIdentity::getBleMac(),
-                    BleSync.isConnected(),
-                    BLE_COMPANION_URL
-                );
-            }
+            if (viewingBarcode) refreshActiveBarcode();
+            else Display.showBlePortal(DeviceIdentity::getBleDeviceName(), DeviceIdentity::getBleMac(),
+                                       BleSync.isConnected(), BLE_COMPANION_URL);
         }
-        if (BleSync.shouldPreview()) {
-            BleSync.clearPreviewFlag();
-            refreshActiveBarcode();
-        }
+        if (BleSync.shouldPreview()) { BleSync.clearPreviewFlag(); refreshActiveBarcode(); }
         if (BleSync.shouldRefreshSettings()) {
             BleSync.clearSettingsRefreshFlag();
             sleepEnabled = Storage.loadSleepEnabled();
             if (viewingBarcode) refreshActiveBarcode();
         }
-        if (BleSync.shouldExitBle()) {
-            BleSync.clearExitFlag();
-            exitSyncMode();
-        }
+        if (BleSync.shouldExitBle()) { BleSync.clearExitFlag(); exitSyncMode(); }
     } else if (sleepEnabled && (millis() - lastActivityTime > INACTIVITY_TIMEOUT_MS)) {
-        Display.showSleepBadge(buildStatusBarCtx(true));
+        if (browserOpen) Display.showBarcode(Queue.getCurrent(), buildStatusBarCtx(true));
+        else Display.showSleepBadge(buildStatusBarCtx(true));
         delay(SLEEP_BADGE_HOLD_MS);
         Display.powerOff();
         Power.enterDeepSleep();
@@ -289,11 +248,10 @@ void loop() {
     if (viewingBarcode && (millis() - lastPowerPollTime) >= POWER_POLL_INTERVAL_MS) {
         lastPowerPollTime = millis();
         PowerStatus nowPower = Power.readPowerStatus();
-        const int pctDelta = abs(nowPower.percent - lastShownPower.percent);
-        if (nowPower.chargeState != lastShownPower.chargeState || pctDelta >= BATT_REFRESH_DELTA_PCT) {
+        if (nowPower.chargeState != lastShownPower.chargeState ||
+            abs(nowPower.percent - lastShownPower.percent) >= BATT_REFRESH_DELTA_PCT) {
             refreshActiveBarcode();
         }
     }
-
     delay(LOOP_POLL_DELAY_MS);
 }

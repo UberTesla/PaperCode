@@ -7,7 +7,18 @@
 
 PowerManager Power;
 
-PowerManager::PowerManager() : _frontlight(DEFAULT_FRONTLIGHT) {}
+PowerManager::PowerManager() : _frontlight(DEFAULT_FRONTLIGHT), _frontlightPct(0) {}
+
+uint8_t PowerManager::percentToPwm(uint8_t pct) {
+    const int clamped = constrain(static_cast<int>(pct), 0, 100);
+    return static_cast<uint8_t>((clamped * 255 + 50) / 100);
+}
+
+uint8_t PowerManager::pwmToPercent(uint8_t pwm) {
+    const int rawPct = (static_cast<int>(pwm) * 100 + 127) / 255;
+    const int snapped = ((rawPct + FRONTLIGHT_STEP_PCT / 2) / FRONTLIGHT_STEP_PCT) * FRONTLIGHT_STEP_PCT;
+    return static_cast<uint8_t>(constrain(snapped, 0, 100));
+}
 
 bool PowerManager::begin() {
     gpio_hold_dis(static_cast<gpio_num_t>(PIN_TOUCH_RST));
@@ -28,6 +39,7 @@ bool PowerManager::begin() {
 
 void PowerManager::setFrontlight(uint8_t brightness) {
     _frontlight = brightness;
+    _frontlightPct = pwmToPercent(brightness);
 #if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
     ledcWrite(PIN_BL_EN, brightness);
 #else
@@ -35,16 +47,21 @@ void PowerManager::setFrontlight(uint8_t brightness) {
 #endif
 }
 
-uint8_t PowerManager::cycleFrontlight() {
-    uint8_t nextVal = FRONTLIGHT_STEPS[0];
-    for (size_t i = 0; i < FRONTLIGHT_STEP_COUNT; i++) {
-        if (_frontlight < FRONTLIGHT_STEPS[i]) {
-            nextVal = FRONTLIGHT_STEPS[i];
-            break;
-        }
-    }
-    setFrontlight(nextVal);
-    return nextVal;
+void PowerManager::setFrontlightPercent(uint8_t pct) {
+    const int snapped = ((constrain(static_cast<int>(pct), 0, 100) + FRONTLIGHT_STEP_PCT / 2) / FRONTLIGHT_STEP_PCT) * FRONTLIGHT_STEP_PCT;
+    _frontlightPct = static_cast<uint8_t>(constrain(snapped, 0, 100));
+    _frontlight = percentToPwm(_frontlightPct);
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
+    ledcWrite(PIN_BL_EN, _frontlight);
+#else
+    ledcWrite(BL_PWM_CHANNEL, _frontlight);
+#endif
+}
+
+uint8_t PowerManager::stepFrontlightPercent(int deltaPct) {
+    const int nextPct = constrain(static_cast<int>(_frontlightPct) + deltaPct, 0, 100);
+    setFrontlightPercent(static_cast<uint8_t>(nextPct));
+    return _frontlightPct;
 }
 
 bool PowerManager::readBQ27220Word(uint8_t reg, uint16_t &value) {
