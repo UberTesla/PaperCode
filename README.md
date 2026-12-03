@@ -1,4 +1,4 @@
-# LilyGO T5-4.7 E-Paper S3 Pro — Barcode Launcher
+# PaperCode
 
 M5Launcher-compatible ESP32-S3 firmware for displaying 1D Code 128 and 2D QR barcodes from an ordered queue on the **LilyGO T5-4.7 E-Paper S3 Pro** (`960×540` ED047TC1).
 
@@ -50,11 +50,11 @@ PaperCode/
 
 ## Wireless Sync Options
 1. **Wi-Fi Sync (`Wi-Fi LAN` with automatic `Offline SoftAP` fallback):**
-   - If home/work Wi-Fi credentials are saved (via the Web UI **Wi-Fi** button or BLE), the T5 connects to your router (`http://t5-barcodes.local` + LAN IP QR) so your phone keeps internet access.
-   - If no Wi-Fi is saved or the network is out of range, it automatically falls back to the offline hotspot (`T5-Barcode-Queue` / `192.168.4.1`).
+   - If home/work Wi-Fi credentials are saved (via the Web UI **Wi-Fi** button or BLE), PaperCode connects to your router (`http://papercode.local` + LAN IP QR) so your phone keeps internet access.
+   - If no Wi-Fi is saved or the network is out of range, it automatically falls back to the offline hotspot (`PaperCode` / `192.168.4.1`).
 2. **Bluetooth (BLE) Sync (`NimBLE` Nordic UART Service):**
    - Keeps your phone on normal Wi-Fi/5G.
-   - Host `docs/index.html` on GitHub Pages (HTTPS) and open it in **Android Chrome** to manage the queue, scan barcodes with your phone camera, or configure Wi-Fi credentials over BLE. (Any BLE UART terminal app also works with JSON or `list`/`next`/`prev`/`save`/`reboot`.)
+   - Host `docs/index.html` on GitHub Pages (HTTPS, e.g. `https://ubertesla.github.io/PaperCode/`) and open it in **Android Chrome** to manage the queue, scan barcodes with your phone camera, or configure Wi-Fi credentials over BLE. (Any BLE UART terminal app also works with JSON or `list`/`next`/`prev`/`save`/`reboot`.)
 
 ## Build & Flash via USB (Development)
 ```powershell

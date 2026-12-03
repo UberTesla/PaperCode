@@ -29,9 +29,9 @@
   },
   {
     "id": "5",
-    "title": "Project Repository",
-    "code": "https://github.com/Dave/t5-barcode-launcher",
+    "title": "PaperCode Repository",
+    "code": "https://github.com/UberTesla/PaperCode",
     "type": "qr",
-    "notes": "M5Launcher T5 Barcode App"
+    "notes": "PaperCode M5Launcher App"
   }
 ]

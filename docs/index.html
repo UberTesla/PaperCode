@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>T5 Barcodes — Bluetooth (BLE) Companion</title>
+<title>PaperCode — Bluetooth (BLE) Companion</title>
 <style>
 :root {
   --bg: #0d1117;
@@ -65,7 +65,7 @@ input, select { width: 100%; background: var(--card); border: 1px solid var(--bo
 <body>
 
 <header>
-  <div class="logo-title">T5 BLE Companion</div>
+  <div class="logo-title">PaperCode BLE</div>
   <div class="hdr-right">
     <button type="button" class="btn-sm" id="openWifiBtn" disabled>Wi-Fi</button>
     <div class="status-pill" id="bleStatus" role="status" aria-live="polite">Disconnected</div>
@@ -79,10 +79,10 @@ input, select { width: 100%; background: var(--card); border: 1px solid var(--bo
 
   <div class="banner" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
     <div>
-      <div style="font-weight:700;color:var(--heading);" id="connTitle">Switch T5 to Bluetooth Sync</div>
+      <div style="font-weight:700;color:var(--heading);" id="connTitle">Switch PaperCode to Bluetooth Sync</div>
       <div class="hint" id="connSub">Keep phone internet active while editing barcodes over BLE.</div>
     </div>
-    <button type="button" class="btn-accent" id="connectBtn">Connect T5</button>
+    <button type="button" class="btn-accent" id="connectBtn">Connect PaperCode</button>
   </div>
 
   <div class="toolbar">
@@ -140,7 +140,7 @@ input, select { width: 100%; background: var(--card); border: 1px solid var(--bo
 </dialog>
 
 <dialog id="wifiDialog" closedby="any" aria-labelledby="wifiDlgTitle">
-  <h1 id="wifiDlgTitle" class="dlg-title">Configure T5 Wi-Fi</h1>
+  <h1 id="wifiDlgTitle" class="dlg-title">Configure PaperCode Wi-Fi</h1>
   <p class="hint" id="wifiStatusText" role="status" aria-live="polite">Loading saved Wi-Fi...</p>
   <form id="wifiForm">
     <div class="field">
@@ -202,9 +202,9 @@ function setConnectedUi(ok, meta = '') {
   for (const id of ['openAddBtn','scanCardBtn','exportBtn','importBtn','saveExitBtn','rebootBtn','openWifiBtn']) {
     document.getElementById(id).disabled = !ok;
   }
-  document.getElementById('connectBtn').textContent = ok ? 'Disconnect' : 'Connect T5';
+  document.getElementById('connectBtn').textContent = ok ? 'Disconnect' : 'Connect PaperCode';
   document.getElementById('bleStatus').textContent = ok ? (meta || 'BLE Connected') : 'Disconnected';
-  document.getElementById('connTitle').textContent = ok ? 'Connected to T5-Barcode-Queue' : 'Switch T5 to Bluetooth Sync';
+  document.getElementById('connTitle').textContent = ok ? (device && device.name ? 'Connected to ' + device.name : 'Connected to PaperCode') : 'Switch PaperCode to Bluetooth Sync';
 }
 
 function onNotify(event) {
@@ -267,7 +267,7 @@ function renderQueue() {
       ${item.notes ? `<div class="card-notes">${esc(item.notes)}</div>` : ''}
       <div class="card-actions">
         <div class="action-group">
-          <button type="button" class="btn-sm ${active ? 'btn-primary' : ''}" data-act="select" data-idx="${idx}">${active ? 'On Screen' : 'Show on T5'}</button>
+          <button type="button" class="btn-sm ${active ? 'btn-primary' : ''}" data-act="select" data-idx="${idx}">${active ? 'On Screen' : 'Show on PaperCode'}</button>
           <button type="button" class="btn-sm" data-act="edit" data-idx="${idx}">Edit</button>
         </div>
         <div class="action-group">
@@ -390,7 +390,7 @@ document.getElementById('wifiForm').addEventListener('submit', async (e) => {
   if (!ssid) return;
   await sendCmd({ cmd: 'wifi_set', ssid, pass: document.getElementById('wifiPass').value });
   wifiDlg.close();
-  alert('Saved Wi-Fi credentials to T5. Switch T5 to Wi-Fi Sync to connect.');
+  alert('Saved Wi-Fi credentials to PaperCode. Switch PaperCode to Wi-Fi Sync to connect.');
 });
 
 document.getElementById('forgetWifiBtn').addEventListener('click', async () => {

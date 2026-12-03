@@ -8,7 +8,7 @@ static const char INDEX_HTML[] PROGMEM = R"rawliteral(
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>T5 Barcode Queue Manager</title>
+<title>PaperCode — Queue Manager</title>
 <style>
 :root {
   --bg: #0d1117;
@@ -70,7 +70,7 @@ input, select { width: 100%; background: var(--card); border: 1px solid var(--bo
 <body>
 
 <header>
-  <div class="logo-title">T5 Barcodes</div>
+  <div class="logo-title">PaperCode</div>
   <div class="hdr-right">
     <button type="button" class="btn-sm" id="openWifiBtn">Wi-Fi</button>
     <div class="status-pill" id="deviceStatus" role="status" aria-live="polite">Connecting...</div>
@@ -218,7 +218,7 @@ function renderQueue() {
       ${item.notes ? `<div class="card-notes">${esc(item.notes)}</div>` : ''}
       <div class="card-actions">
         <div class="action-group">
-          <button type="button" class="btn-sm ${active ? 'btn-primary' : ''}" data-act="select" data-idx="${idx}">${active ? 'On Screen' : 'Show on T5'}</button>
+          <button type="button" class="btn-sm ${active ? 'btn-primary' : ''}" data-act="select" data-idx="${idx}">${active ? 'On Screen' : 'Show on PaperCode'}</button>
           <button type="button" class="btn-sm" data-act="edit" data-idx="${idx}">Edit</button>
         </div>
         <div class="action-group">
@@ -354,7 +354,7 @@ document.getElementById('wifiForm').addEventListener('submit', async (e) => {
     body: JSON.stringify({ ssid, pass: document.getElementById('wifiPass').value, clear: false })
   });
   wifiDlg.close();
-  alert('Connecting T5 to "' + ssid + '". Check the T5 screen for the new LAN URL (or SoftAP fallback if unreachable).');
+  alert('Connecting PaperCode to "' + ssid + '". Check the PaperCode screen for the new LAN URL (or SoftAP fallback if unreachable).');
 });
 
 document.getElementById('forgetWifiBtn').addEventListener('click', async () => {
@@ -364,7 +364,7 @@ document.getElementById('forgetWifiBtn').addEventListener('click', async () => {
     body: JSON.stringify({ clear: true })
   });
   wifiDlg.close();
-  alert('Saved Wi-Fi cleared. T5 is switching back to offline SoftAP mode.');
+  alert('Saved Wi-Fi cleared. PaperCode is switching back to offline SoftAP mode.');
 });
 
 document.getElementById('saveExitBtn').addEventListener('click', async () => {

@@ -11,7 +11,7 @@ void DisplayManager::showWifiPortal(const String &ssid, const String &pass, cons
     epd->fillRect(0, 0, DISPLAY_WIDTH, UI_WIFI_HEADER_H, BBEP_BLACK);
     drawCenteredText("WI-FI OFFLINE AP SYNC MODE", 17, 0, DISPLAY_WIDTH, false, BBEP_WHITE);
 
-    drawCenteredText("Join T5 hotspot or configure home Wi-Fi in Web App",
+    drawCenteredText("Join PaperCode hotspot or configure Wi-Fi in Web App",
                      UI_WIFI_SUB_Y, UI_TITLE_MIN_X, UI_TITLE_MAX_X, false, BBEP_BLACK);
 
     // Left Box: Wi-Fi Auto-Join QR

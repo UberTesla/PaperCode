@@ -175,7 +175,7 @@ void setup() {
     delay(300);
 
     Serial.println("\n=======================================================");
-    Serial.println("  LilyGO T5-4.7 E-Paper S3 Pro Barcode Launcher");
+    Serial.println("  PaperCode (LilyGO T5-4.7 E-Paper S3 Pro)");
     Serial.println("=======================================================");
 
     Power.begin();
