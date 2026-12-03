@@ -1,0 +1,37 @@
+[
+  {
+    "id": "1",
+    "title": "Costco Wholesale",
+    "code": "111894235889",
+    "type": "code128",
+    "notes": "Primary Member #11189"
+  },
+  {
+    "id": "2",
+    "title": "Anytime Fitness Gym",
+    "code": "98234105",
+    "type": "code128",
+    "notes": "Scan at front door turnstile"
+  },
+  {
+    "id": "3",
+    "title": "VIP Boarding Pass",
+    "code": "FLIGHT-AA942-GATEB12",
+    "type": "code128",
+    "notes": "Flight AA942 Seat 4A"
+  },
+  {
+    "id": "4",
+    "title": "Guest Wi-Fi Network",
+    "code": "WIFI:S:Home_Guest;T:WPA;P:Welcome2026;;",
+    "type": "qr",
+    "notes": "Point phone camera to join Wi-Fi"
+  },
+  {
+    "id": "5",
+    "title": "Project Repository",
+    "code": "https://github.com/Dave/t5-barcode-launcher",
+    "type": "qr",
+    "notes": "M5Launcher T5 Barcode App"
+  }
+]
