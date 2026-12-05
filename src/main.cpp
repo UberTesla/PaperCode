@@ -88,6 +88,15 @@ static void exitSyncMode() {
     refreshActiveBarcode();
 }
 
+static void leavePortalOrExitSync() {
+    if (syncMode == SYNC_OFF) return;
+    if (Queue.count() == 0) {
+        refreshActiveBarcode();
+        return;
+    }
+    exitSyncMode();
+}
+
 static void rebootToLauncher() {
     WebManager.stop();
     BleSync.stop();
@@ -108,7 +117,7 @@ static void handleButtonEvent(ButtonEvent ev) {
     lastActivityTime = millis();
     if (ev == BTN_SINGLE_CLICK) {
         if (browserOpen) { refreshActiveBarcode(); return; }
-        if (syncMode != SYNC_OFF) { exitSyncMode(); return; }
+        if (syncMode != SYNC_OFF) { leavePortalOrExitSync(); return; }
         Queue.next();
         refreshActiveBarcode();
     } else if (ev == BTN_DOUBLE_CLICK) {
@@ -137,18 +146,17 @@ static void handleTouchInput() {
 
     const TouchAction action = Touch.mapBarcodeTap(px, py);
     if (action == TOUCH_PREV) {
-        if (syncMode != SYNC_OFF) { exitSyncMode(); return; }
+        if (syncMode != SYNC_OFF) { leavePortalOrExitSync(); return; }
         Queue.prev();
         refreshActiveBarcode();
     } else if (action == TOUCH_NEXT) {
-        if (syncMode != SYNC_OFF) { exitSyncMode(); return; }
+        if (syncMode != SYNC_OFF) { leavePortalOrExitSync(); return; }
         Queue.next();
         refreshActiveBarcode();
     } else if (action == TOUCH_MENU) {
         if (syncMode == SYNC_WIFI) enterBleMode();
         else enterWifiMode();
     } else if (action == TOUCH_LIBRARY) {
-        if (syncMode != SYNC_OFF) { WebManager.stop(); BleSync.stop(); syncMode = SYNC_OFF; }
         Browser.open(TAB_LIBRARY);
         refreshBrowser();
     } else if (action == TOUCH_LIGHT) {
