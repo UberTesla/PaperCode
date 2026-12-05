@@ -1,0 +1,55 @@
+#include "status_context.h"
+#include "device_identity.h"
+#include "web_server.h"
+#include "ble_manager.h"
+#include "../config/app_config.h"
+#include "../storage/storage_adapter.h"
+
+static void fillManagementInfo(StatusBarContext &ctx, SyncMode mode) {
+    ctx.mgmtQrPayload = "";
+    if (mode == SYNC_WIFI) {
+        const String url = "http://" + WebManager.getIpAddress();
+        ctx.mgmtQrPayload = url;
+        if (WebManager.isStaMode()) {
+            ctx.mgmtLine1 = "Scan to manage barcodes: " + url;
+            ctx.mgmtLine2 = "or http://" + String(WIFI_MDNS_HOST) + ".local (desktop)";
+        } else {
+            ctx.mgmtLine1 = "Join Wi-Fi '" + WebManager.getConnectedSsid() + "' (pass: " + WIFI_AP_PASS + ")";
+            ctx.mgmtLine2 = "then scan or open " + url;
+        }
+    } else if (mode == SYNC_BLE) {
+        ctx.mgmtQrPayload = BLE_COMPANION_URL;
+        ctx.mgmtLine1 = "Open in Chrome, connect to " + DeviceIdentity::getBleDeviceName();
+        ctx.mgmtLine2 = "BLE MAC: " + DeviceIdentity::getBleMac();
+    } else {
+        ctx.mgmtLine1 = "Double-click S3 or tap Sync";
+        ctx.mgmtLine2 = "to start Wi-Fi or Bluetooth management";
+    }
+}
+
+StatusBarContext buildStatusBarContext(SyncMode mode, bool sleepEnabled, bool sleeping) {
+    StatusBarContext ctx;
+    ctx.index = static_cast<size_t>(max(0, Queue.getActiveIndex()));
+    ctx.total = Queue.count();
+    ctx.isSD = Queue.isSDCard();
+    ctx.playlistName = Queue.getActivePlaylistName();
+    ctx.connInverted = false;
+    ctx.frontlight = Power.getFrontlight();
+    ctx.lightSlot = Power.getActiveLightSlot();
+    ctx.sleepEnabled = sleepEnabled;
+    ctx.sleeping = sleeping;
+    ctx.power = Power.readPowerStatus();
+
+    if (mode == SYNC_WIFI) {
+        const bool active = WebManager.hasActiveClient();
+        ctx.connBadge = WebManager.isStaMode() ? (active ? "WIFI:LAN CON" : "WIFI:LAN")
+                                               : (active ? "WIFI:AP CON" : "WIFI:AP");
+        ctx.connInverted = WebManager.isStaMode() || active;
+    } else if (mode == SYNC_BLE) {
+        ctx.connBadge = BleSync.isConnected() ? "BT:CONNECTED" : "BT:WAITING";
+        ctx.connInverted = BleSync.isConnected();
+    }
+
+    fillManagementInfo(ctx, mode);
+    return ctx;
+}

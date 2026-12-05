@@ -34,6 +34,8 @@ PaperCode/
 │   │   ├── display_manager.h/.cpp# FastEPD core renderer and 4-button barcode footer
 │   │   ├── display_portals.cpp  # Wi-Fi LAN, Wi-Fi Offline AP, and BLE Sync portal screens with MAC
 │   │   ├── display_status.cpp   # Status bar renderer (Wi-Fi/BT, Sun/Moon icons, Charging)
+│   │   ├── display_empty.cpp    # Empty-queue screen with QR for the active management interface
+│   │   ├── status_context.h/.cpp# Builds status bar + management QR info from the active sync mode
 │   │   ├── browser_controller.h/.cpp # Touch controller for on-device Queue/Library/Playlists/Settings
 │   │   ├── power_manager.h/.cpp # Frontlight PWM (GPIO 11, 5% steps), BQ25896 + BQ27220, deep sleep
 │   │   ├── touch_manager.h/.cpp # GT911 edge-triggered landscape touch + top-bar Light/Sleep toggles

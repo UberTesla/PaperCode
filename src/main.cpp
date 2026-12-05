@@ -11,8 +11,7 @@
 #include "io/device_identity.h"
 #include "io/web_server.h"
 #include "io/ble_manager.h"
-
-enum SyncMode { SYNC_OFF = 0, SYNC_WIFI, SYNC_BLE };
+#include "io/status_context.h"
 
 static uint32_t lastActivityTime = 0;
 static uint32_t lastPowerPollTime = 0;
@@ -24,26 +23,7 @@ static bool lastWifiClientActive = false;
 static PowerStatus lastShownPower = {false, 0.0f, 0, CHARGE_NONE, 0};
 
 static StatusBarContext buildStatusBarCtx(bool sleeping) {
-    StatusBarContext ctx;
-    ctx.index = static_cast<size_t>(max(0, Queue.getActiveIndex()));
-    ctx.total = Queue.count();
-    ctx.isSD = Queue.isSDCard();
-    ctx.playlistName = Queue.getActivePlaylistName();
-    ctx.frontlight = Power.getFrontlight();
-    ctx.lightSlot = Power.getActiveLightSlot();
-    ctx.sleepEnabled = sleepEnabled;
-    ctx.sleeping = sleeping;
-    ctx.power = Power.readPowerStatus();
-    if (syncMode == SYNC_WIFI) {
-        const bool active = WebManager.hasActiveClient();
-        ctx.connBadge = WebManager.isStaMode() ? (active ? "WIFI:LAN CON" : "WIFI:LAN")
-                                               : (active ? "WIFI:AP CON" : "WIFI:AP");
-        ctx.connInverted = WebManager.isStaMode() || active;
-    } else if (syncMode == SYNC_BLE) {
-        ctx.connBadge = BleSync.isConnected() ? "BT:CONNECTED" : "BT:WAITING";
-        ctx.connInverted = BleSync.isConnected();
-    }
-    return ctx;
+    return buildStatusBarContext(syncMode, sleepEnabled, sleeping);
 }
 
 static void refreshActiveBarcode() {

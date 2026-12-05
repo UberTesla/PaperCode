@@ -17,6 +17,9 @@ struct StatusBarContext {
     bool sleepEnabled;
     bool sleeping;
     PowerStatus power;
+    String mgmtQrPayload;
+    String mgmtLine1;
+    String mgmtLine2;
 };
 
 class DisplayManager {
@@ -26,6 +29,7 @@ public:
     void powerOff();
 
     void showBarcode(const BarcodeItem &item, const StatusBarContext &status);
+    void showEmptyQueue(const StatusBarContext &status);
     void showBrowser(const BrowserViewState &view);
     void showWifiPortal(const String &ssid, const String &pass, const String &ip, const String &apMac, int clients);
     void showWifiLanPortal(const String &ssid, const String &ip, const String &mdnsHost, const String &staMac);

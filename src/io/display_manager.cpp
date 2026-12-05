@@ -132,6 +132,11 @@ void DisplayManager::drawSyncFooter(const String &centerLabel) {
 void DisplayManager::showBarcode(const BarcodeItem &item, const StatusBarContext &status) {
     if (!_initialized) return;
 
+    if (status.total == 0) {
+        showEmptyQueue(status);
+        return;
+    }
+
     epaper.fillScreen(BBEP_WHITE);
     drawStatusBar(status);
 
