@@ -9,6 +9,7 @@
 void BarcodeWebServer::registerLibraryHandlers() {
     _server.on("/api/library/upsert", HTTP_POST, std::bind(&BarcodeWebServer::handleLibraryUpsert, this));
     _server.on("/api/library/delete", HTTP_POST, std::bind(&BarcodeWebServer::handleLibraryDelete, this));
+    _server.on("/api/item/count", HTTP_POST, std::bind(&BarcodeWebServer::handleItemCount, this));
     _server.on("/api/playlists/upsert", HTTP_POST, std::bind(&BarcodeWebServer::handlePlaylistUpsert, this));
     _server.on("/api/playlists/delete", HTTP_POST, std::bind(&BarcodeWebServer::handlePlaylistDelete, this));
     _server.on("/api/playlists/load", HTTP_POST, std::bind(&BarcodeWebServer::handlePlaylistLoad, this));
@@ -30,12 +31,17 @@ void BarcodeWebServer::handleLibraryUpsert() {
         return;
     }
 
+    const String idStr = doc["id"] | "";
+    const BarcodeItem *existing = (idStr.length() > 0) ? Queue.findLibraryItem(idStr) : nullptr;
+    const int32_t defaultCnt = existing ? existing->count : 0;
     BarcodeItem item = {
-        doc["id"] | "",
+        idStr,
         doc["title"] | "Barcode",
         doc["code"] | "",
         doc["type"] | "auto",
-        doc["notes"] | ""
+        doc["notes"] | "",
+        doc["count"].is<int>() ? max<int32_t>(0, doc["count"].as<int>()) : defaultCnt,
+        true
     };
     const bool addToQueue = doc["addToQueue"] | false;
     String id = Queue.upsertLibraryItem(item, addToQueue);
@@ -56,14 +62,39 @@ void BarcodeWebServer::handleLibraryDelete() {
     String id = _server.arg("id");
     if (id.length() == 0 && _server.hasArg("plain")) {
         JsonDocument doc;
-        if (!deserializeJson(doc, _server.arg("plain"))) {
-            id = doc["id"] | "";
-        }
+        if (!deserializeJson(doc, _server.arg("plain"))) id = doc["id"] | "";
     }
     if (Queue.deleteLibraryItem(id)) {
         _server.send(200, "application/json", "{\"success\":true}");
     } else {
         _server.send(400, "application/json", "{\"error\":\"Item not found\"}");
+    }
+}
+
+void BarcodeWebServer::handleItemCount() {
+    touchClientActivity();
+    if (!_server.hasArg("plain")) {
+        _server.send(400, "application/json", "{\"error\":\"Missing body\"}");
+        return;
+    }
+    JsonDocument doc;
+    if (deserializeJson(doc, _server.arg("plain"))) {
+        _server.send(400, "application/json", "{\"error\":\"Invalid JSON\"}");
+        return;
+    }
+    const String id = doc["id"] | "";
+    bool ok = false;
+    if (id.length() > 0 && doc["count"].is<int>()) {
+        ok = Queue.setItemCount(id, doc["count"].as<int>());
+    } else if (doc["delta"].is<int>()) {
+        Queue.adjustCurrentCount(doc["delta"].as<int>());
+        ok = true;
+    }
+    if (ok) {
+        _needsPreview = true;
+        _server.send(200, "application/json", "{\"success\":true}");
+    } else {
+        _server.send(400, "application/json", "{\"error\":\"Update count failed\"}");
     }
 }
 
@@ -83,9 +114,7 @@ void BarcodeWebServer::handlePlaylistUpsert() {
     pl.id = doc["id"] | "";
     pl.name = doc["name"] | "";
     if (doc["itemIds"].is<JsonArray>()) {
-        for (JsonVariant v : doc["itemIds"].as<JsonArray>()) {
-            pl.itemIds.push_back(v.as<String>());
-        }
+        for (JsonVariant v : doc["itemIds"].as<JsonArray>()) pl.itemIds.push_back(v.as<String>());
     }
     String id = Queue.upsertPlaylist(pl);
     if (id.length() == 0) {
@@ -105,15 +134,10 @@ void BarcodeWebServer::handlePlaylistDelete() {
     String id = _server.arg("id");
     if (id.length() == 0 && _server.hasArg("plain")) {
         JsonDocument doc;
-        if (!deserializeJson(doc, _server.arg("plain"))) {
-            id = doc["id"] | "";
-        }
+        if (!deserializeJson(doc, _server.arg("plain"))) id = doc["id"] | "";
     }
-    if (Queue.deletePlaylist(id)) {
-        _server.send(200, "application/json", "{\"success\":true}");
-    } else {
-        _server.send(400, "application/json", "{\"error\":\"Playlist not found\"}");
-    }
+    if (Queue.deletePlaylist(id)) _server.send(200, "application/json", "{\"success\":true}");
+    else _server.send(400, "application/json", "{\"error\":\"Playlist not found\"}");
 }
 
 void BarcodeWebServer::handlePlaylistLoad() {
@@ -140,15 +164,10 @@ void BarcodeWebServer::handleQueueAdd() {
     String id = _server.arg("id");
     if (id.length() == 0 && _server.hasArg("plain")) {
         JsonDocument doc;
-        if (!deserializeJson(doc, _server.arg("plain"))) {
-            id = doc["id"] | "";
-        }
+        if (!deserializeJson(doc, _server.arg("plain"))) id = doc["id"] | "";
     }
-    if (Queue.addToQueueById(id)) {
-        _server.send(200, "application/json", "{\"success\":true}");
-    } else {
-        _server.send(400, "application/json", "{\"error\":\"Item not found\"}");
-    }
+    if (Queue.addToQueueById(id)) _server.send(200, "application/json", "{\"success\":true}");
+    else _server.send(400, "application/json", "{\"error\":\"Item not found\"}");
 }
 
 void BarcodeWebServer::handleQueueClear() {
@@ -166,12 +185,11 @@ void BarcodeWebServer::handleSettingsGet() {
     PowerStatus ps = Power.readPowerStatus();
     JsonDocument doc;
     doc["sleepEnabled"] = Storage.loadSleepEnabled();
+    doc["s3Wake"] = Storage.loadS3WakeEnabled();
     doc["frontlight"] = Power.getFrontlight();
     doc["lightSlot"] = Power.getActiveLightSlot();
     JsonArray lpArr = doc["lightPresets"].to<JsonArray>();
-    for (size_t i = 0; i < LIGHT_PRESET_COUNT; i++) {
-        lpArr.add(Power.getLightPreset(i));
-    }
+    for (size_t i = 0; i < LIGHT_PRESET_COUNT; i++) lpArr.add(Power.getLightPreset(i));
     doc["deviceName"] = _isStaMode ? String(WIFI_MDNS_HOST) + ".local" : DeviceIdentity::getSoftApSsid();
     doc["mac"] = _isStaMode ? DeviceIdentity::getWifiStaMac() : DeviceIdentity::getWifiApMac();
     doc["battery"] = Power.formatBatteryText(ps);
@@ -195,9 +213,8 @@ void BarcodeWebServer::handleSettingsSet() {
         return;
     }
 
-    if (doc["sleepEnabled"].is<bool>()) {
-        Storage.saveSleepEnabled(doc["sleepEnabled"].as<bool>());
-    }
+    if (doc["sleepEnabled"].is<bool>()) Storage.saveSleepEnabled(doc["sleepEnabled"].as<bool>());
+    if (doc["s3Wake"].is<bool>()) Storage.saveS3WakeEnabled(doc["s3Wake"].as<bool>());
     if (doc["lightPresets"].is<JsonArray>() && doc["lightPresets"].as<JsonArray>().size() >= LIGHT_PRESET_COUNT) {
         uint8_t presets[LIGHT_PRESET_COUNT];
         JsonArray arr = doc["lightPresets"].as<JsonArray>();

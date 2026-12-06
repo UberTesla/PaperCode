@@ -1,5 +1,6 @@
 #include "web_server.h"
 #include "device_identity.h"
+#include "wifi_portal_probe.h"
 #include "../config/app_config.h"
 #include "../storage/storage_adapter.h"
 #include <ArduinoJson.h>
@@ -7,25 +8,44 @@
 #include <vector>
 
 void BarcodeWebServer::start() {
-    if (_running) return;
+    startStaOrFallback();
+}
+
+void BarcodeWebServer::startSoftApOnly() {
+    if (_running) stop();
     _shouldExitWifi = false;
     _needsPreview = false;
     _needsReconnect = false;
     _needsSettingsRefresh = false;
     _lastClientMs = 0;
-
-    String ssid, pass;
-    if (Storage.loadWifiCredentials(ssid, pass) && startSta(ssid, pass)) {
-        registerHandlers();
-        _server.begin();
-        _running = true;
-        return;
-    }
+    PortalProbe.reset();
 
     startSoftAp();
     registerHandlers();
     _server.begin();
     _running = true;
+}
+
+bool BarcodeWebServer::startStaOrFallback() {
+    if (_running) stop();
+    _shouldExitWifi = false;
+    _needsPreview = false;
+    _needsReconnect = false;
+    _needsSettingsRefresh = false;
+    _lastClientMs = 0;
+    PortalProbe.reset();
+
+    String ssid, pass;
+    bool connectedSta = false;
+    if (Storage.loadWifiCredentials(ssid, pass) && startSta(ssid, pass)) {
+        connectedSta = true;
+    } else {
+        startSoftAp();
+    }
+    registerHandlers();
+    _server.begin();
+    _running = true;
+    return connectedSta;
 }
 
 bool BarcodeWebServer::startSta(const String &ssid, const String &pass) {
@@ -56,6 +76,7 @@ bool BarcodeWebServer::startSta(const String &ssid, const String &pass) {
 
     Serial.printf("[WIFI] STA connected! IP: %s (MAC %s)\n",
                   _activeIp.c_str(), DeviceIdentity::getWifiStaMac().c_str());
+    PortalProbe.probe();
     return true;
 }
 
@@ -83,6 +104,7 @@ void BarcodeWebServer::handleWifiStatus() {
     touchClientActivity();
     String savedSsid, savedPass;
     const bool hasSaved = Storage.loadWifiCredentials(savedSsid, savedPass);
+    const CaptivePortalStatus &cp = PortalProbe.getStatus();
 
     JsonDocument doc;
     doc["mode"] = _isStaMode ? "sta" : "ap";
@@ -92,6 +114,9 @@ void BarcodeWebServer::handleWifiStatus() {
     doc["ip"] = _activeIp;
     doc["mdns"] = String(WIFI_MDNS_HOST) + ".local";
     doc["mac"] = _isStaMode ? DeviceIdentity::getWifiStaMac() : DeviceIdentity::getWifiApMac();
+    doc["portalDetected"] = cp.detected;
+    doc["portalUrl"] = cp.portalUrl;
+    doc["portalSummary"] = cp.summary;
 
     String response;
     serializeJson(doc, response);
@@ -100,10 +125,7 @@ void BarcodeWebServer::handleWifiStatus() {
 
 void BarcodeWebServer::handleWifiScan() {
     touchClientActivity();
-    // Enable AP+STA temporarily when in AP mode so connected clients do not drop
-    if (!_isStaMode) {
-        WiFi.mode(WIFI_AP_STA);
-    }
+    if (!_isStaMode) WiFi.mode(WIFI_AP_STA);
 
     const int n = WiFi.scanNetworks(false, false);
     struct ApEntry { String ssid; int rssi; bool secured; };
@@ -112,7 +134,6 @@ void BarcodeWebServer::handleWifiScan() {
     for (int i = 0; i < n; i++) {
         String s = WiFi.SSID(i);
         if (s.length() == 0) continue;
-
         const int rssi = WiFi.RSSI(i);
         bool exists = false;
         for (auto &entry : list) {
@@ -122,13 +143,10 @@ void BarcodeWebServer::handleWifiScan() {
                 break;
             }
         }
-        if (!exists) {
-            list.push_back({s, rssi, WiFi.encryptionType(i) != WIFI_AUTH_OPEN});
-        }
+        if (!exists) list.push_back({s, rssi, WiFi.encryptionType(i) != WIFI_AUTH_OPEN});
     }
     WiFi.scanDelete();
 
-    // Sort strongest signal first
     for (size_t i = 0; i < list.size(); i++) {
         for (size_t j = i + 1; j < list.size(); j++) {
             if (list[j].rssi > list[i].rssi) {
@@ -168,16 +186,73 @@ void BarcodeWebServer::handleWifiConfig() {
     }
 
     const bool clear = doc["clear"] | false;
+    const bool reconnectOnly = doc["reconnect"] | false;
     String ssid = doc["ssid"] | "";
     String pass = doc["pass"] | "";
     ssid.trim();
 
-    if (clear || ssid.length() == 0) {
+    if (clear) {
         Storage.clearWifiCredentials();
-    } else {
+    } else if (!reconnectOnly && ssid.length() > 0) {
         Storage.saveWifiCredentials(ssid, pass);
     }
 
     _needsReconnect = true;
     _server.send(200, "application/json", "{\"success\":true}");
+}
+
+void BarcodeWebServer::handleWifiPortalGet() {
+    touchClientActivity();
+    CaptivePortalStatus cp = _isStaMode ? PortalProbe.probe() : PortalProbe.getStatus();
+    JsonDocument doc;
+    doc["checked"] = cp.checked;
+    doc["detected"] = cp.detected;
+    doc["httpCode"] = cp.httpCode;
+    doc["portalUrl"] = cp.portalUrl;
+    doc["formAction"] = cp.formAction;
+    doc["formMethod"] = cp.formMethod;
+    doc["formFields"] = cp.formFields;
+    doc["summary"] = cp.summary;
+    String out;
+    serializeJson(doc, out);
+    _server.send(200, "application/json", out);
+}
+
+void BarcodeWebServer::handleWifiPortalAccept() {
+    touchClientActivity();
+    String msg;
+    const bool ok = PortalProbe.tryAutoAccept(msg);
+    const CaptivePortalStatus &cp = PortalProbe.getStatus();
+    JsonDocument doc;
+    doc["success"] = ok;
+    doc["detected"] = cp.detected;
+    doc["message"] = msg;
+    doc["portalUrl"] = cp.portalUrl;
+    String out;
+    serializeJson(doc, out);
+    _server.send(200, "application/json", out);
+}
+
+void BarcodeWebServer::handleWifiPortalSubmit() {
+    touchClientActivity();
+    if (!_server.hasArg("plain")) {
+        _server.send(400, "application/json", "{\"error\":\"Missing body\"}");
+        return;
+    }
+    JsonDocument doc;
+    if (deserializeJson(doc, _server.arg("plain"))) {
+        _server.send(400, "application/json", "{\"error\":\"Invalid JSON\"}");
+        return;
+    }
+    String msg;
+    const bool ok = PortalProbe.submitCustom(doc["url"] | "", doc["method"] | "POST", doc["body"] | "", msg);
+    const CaptivePortalStatus &cp = PortalProbe.getStatus();
+    JsonDocument resp;
+    resp["success"] = ok;
+    resp["detected"] = cp.detected;
+    resp["message"] = msg;
+    resp["portalUrl"] = cp.portalUrl;
+    String out;
+    serializeJson(resp, out);
+    _server.send(200, "application/json", out);
 }

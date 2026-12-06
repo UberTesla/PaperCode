@@ -20,6 +20,9 @@ public:
     bool loadSleepEnabled();
     void saveSleepEnabled(bool enabled);
 
+    bool loadS3WakeEnabled();
+    void saveS3WakeEnabled(bool enabled);
+
     uint8_t loadFrontlight();
     void saveFrontlight(uint8_t level);
 

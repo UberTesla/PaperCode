@@ -9,67 +9,77 @@ PaperCode/
 ├── boards/
 │   └── T5-ePaper-S3-Pro.json    # ESP32-S3 16MB QIO Flash + 8MB OPI PSRAM board definition
 ├── docs/
-│   └── index.html               # Static Web Bluetooth (BLE) companion app for GitHub Pages
+│   ├── index.html               # Offline-capable PWA companion (Web Bluetooth + Web Serial USB)
+│   ├── manifest.webmanifest     # PWA app manifest
+│   ├── icon.svg                 # PWA icon
+│   └── sw.js                    # Service Worker for offline PWA shell caching
 ├── src/
 │   ├── config/
-│   │   ├── app_config.h         # Wi-Fi STA/AP, mDNS, BLE NUS UUIDs, NVS keys, timeouts, default seeds
+│   │   ├── app_config.h         # Wi-Fi, captive portal probe, USB CDC, BLE NUS UUIDs, NVS keys
 │   │   ├── code128_table.h      # ISO/IEC 15417 Code 128 pattern table
 │   │   ├── hardware_pins.h      # Verified T5-S3-Pro GPIOs, I2C addresses, BQ25896/BQ27220 regs
+│   │   ├── roboto_black_20.h    # Bold FastEPD font for barcode values & subtitles
 │   │   ├── roboto_black_32.h    # FastEPD BB_FONT_SMALL title font data
-│   │   └── ui_config.h          # 960×540 status bar, layout coordinates, frontlight presets, touch zones
+│   │   └── ui_config.h          # 960×540 status bar, counter, keyboard, editor, and touch zones
 │   ├── core/
 │   │   ├── barcode_engine.h/.cpp# Pure Code 128 + QR rendering logic (callback-based)
-│   │   ├── queue_manager.h/.cpp # Master Library, Playlists, and Active Queue state machine
+│   │   ├── queue_manager.h/.cpp # Queue navigation, item updates, and counters
+│   │   ├── queue_library_ops.cpp# Master Library (soft-delete) and Playlist operations
 │   │   └── queue_serializer.cpp # Backward-compatible v1/v2 JSON serialization
 │   ├── storage/
-│   │   └── storage_adapter.h/.cpp# MicroSD (SPI) -> LittleFS fallback & NVS prefs (index, Wi-Fi, sleep, light)
+│   │   └── storage_adapter.h/.cpp# MicroSD (SPI) -> LittleFS fallback & NVS prefs
 │   ├── io/
-│   │   ├── ble_commands.cpp     # Core BLE JSON & text command parser
-│   │   ├── ble_library_cmds.cpp # BLE commands for Library, Playlists, Queue, and Settings
-│   │   ├── ble_manager.h/.cpp   # NimBLE NUS server, mobile-compatible ADV+ScanResp, MTU chunking
+│   │   ├── ble_commands.cpp     # Shared BLE/USB JSON & text command parser
+│   │   ├── ble_library_cmds.cpp # BLE/USB commands for Library, Playlists, Counters, Portal, Settings
+│   │   ├── ble_manager.h/.cpp   # NimBLE NUS server, mobile ADV+ScanResp, MTU chunking
+│   │   ├── browser_controller.h/.cpp # On-device Queue/Library/Playlists/Settings touch controller
 │   │   ├── button_manager.h/.cpp# S3 physical button debounce & click/double-click/long-press FSM
 │   │   ├── device_identity.h/.cpp# ESP32 STA/AP/BLE MAC reader & PaperCode-XXXX identifier builder
-│   │   ├── display_internal.h   # Internal FastEPD sharing header for display modules
 │   │   ├── display_browser.cpp  # On-device Queue, Library, Playlists, and Settings UI
-│   │   ├── display_manager.h/.cpp# FastEPD core renderer and 4-button barcode footer
-│   │   ├── display_portals.cpp  # Wi-Fi LAN, Wi-Fi Offline AP, and BLE Sync portal screens with MAC
-│   │   ├── display_status.cpp   # Status bar renderer (Wi-Fi/BT, Sun/Moon icons, Charging)
+│   │   ├── display_editor.cpp   # On-device Barcode & Playlist editor screen
 │   │   ├── display_empty.cpp    # Empty-queue screen with QR for the active management interface
-│   │   ├── status_context.h/.cpp# Builds status bar + management QR info from the active sync mode
-│   │   ├── browser_controller.h/.cpp # Touch controller for on-device Queue/Library/Playlists/Settings
-│   │   ├── power_manager.h/.cpp # Frontlight PWM (GPIO 11, 5% steps), BQ25896 + BQ27220, deep sleep
-│   │   ├── touch_manager.h/.cpp # GT911 edge-triggered landscape touch + top-bar Light/Sleep toggles
-│   │   ├── web_library_routes.cpp# REST routes for Library, Playlists, Queue, and Settings
-│   │   ├── web_server.h/.cpp    # Queue/State REST API & captive portal
-│   │   ├── web_wifi_routes.cpp  # Wi-Fi STA + mDNS, SoftAP fallback, /api/wifi/* endpoints
-│   │   └── web_ui.h             # Mobile-friendly Queue/Library/Playlists manager, Settings & scanner
-│   └── main.cpp                 # Event loop: S3 button, touch, 3-state sync (OFF/Wi-Fi/BLE), sleep
+│   │   ├── display_internal.h   # Internal FastEPD sharing header for display modules
+│   │   ├── display_keyboard.cpp # On-device landscape touch keyboard
+│   │   ├── display_manager.h/.cpp# FastEPD core renderer, bold subtitles, counter widget, 4-btn footer
+│   │   ├── display_portals.cpp  # Wi-Fi LAN, Offline AP, and BLE Sync portal screens with MAC
+│   │   ├── display_status.cpp   # Status bar (top-center Light, Moon, Zz Sleep Now, Charge)
+│   │   ├── editor_controller.h/.cpp # On-device Barcode & Playlist editing state machine
+│   │   ├── keyboard_controller.h/.cpp # QWERTY/symbol touch keyboard controller
+│   │   ├── power_manager.h/.cpp # Frontlight PWM (5% presets), BQ25896/BQ27220, deep & light sleep
+│   │   ├── status_context.h/.cpp# Builds status bar + empty-queue management QR context
+│   │   ├── touch_manager.h/.cpp # GT911 edge-triggered landscape touch + top-bar & counter zones
+│   │   ├── usb_serial_bridge.h/.cpp # USB CDC Serial (`PC:{...}`) companion protocol
+│   │   ├── web_library_routes.cpp# REST routes for Library, Playlists, Counters, and Settings
+│   │   ├── web_queue_routes.cpp # REST routes for Queue state, add/delete/reorder/export/import
+│   │   ├── web_server.h/.cpp    # Web server lifecycle, static UI, & SoftAP captive portal
+│   │   ├── web_wifi_routes.cpp  # Wi-Fi STA + mDNS, SoftAP, /api/wifi/* & captive portal routes
+│   │   ├── web_ui.h             # Mobile-friendly manager, AP reconnect banner, portal tools, scanner
+│   │   └── wifi_portal_probe.h/.cpp # Raw WiFiClient captive-portal detector & auto-accept helper
+│   └── main.cpp                 # Event loop: S3 button, touch, USB, least-lag sync, sleep
 ├── barcodes.json                # Sample barcode queue (copy to SD root if desired)
 └── platformio.ini               # PlatformIO build configuration (< 1.5 MB M5Launcher app0)
 ```
 
 ## Controls & Status Bar
 - **S3 Function Button (`PCA9535 IO1_2`)**:
-  - **Single click**: Next barcode (or exit Sync mode)
-  - **Double click**: Enter/switch Sync Mode (`Wi-Fi` ↔ `Bluetooth BLE`)
+  - **Single click**: Next barcode (or exit Sync/Browser)
+  - **Double click**: Cycle Sync Mode in least-lag order (`BLE` → `Offline AP` → `Wi-Fi LAN` if saved)
   - **Long press (2s)**: Reboot back to M5Launcher (`ESP.restart()`)
+  - **S3 Wake (optional in Settings)**: Uses ESP32-S3 Light Sleep (`GPIO 38` interrupt) to wake & advance to the next barcode on S3 press; when disabled, uses ultra-low-power Deep Sleep (`BOOT` `GPIO 0` wakes).
 - **Touchscreen (`GT911`)**:
-  - **Left/Right halves or `< Prev` / `Next >`**: Navigate active queue (or exit Sync mode)
-  - **`Library` footer button**: Open the on-device Browser (`Queue` | `Library` | `Playlists` | `Settings` | `Close`)
-  - **Top-left status bar or `Sync` button**: Enter or toggle Sync mode (`Wi-Fi` ↔ `BLE`)
-  - **Sun icon (`Light`)**: Cycle through `Off → Low → Med → High → Off` (3 configurable 5%-step presets adjustable in on-device `Settings`, Web UI, or BLE Companion)
-  - **Moon icon (`Sleep`)**: Toggle 3-minute auto-sleep (slashed moon = disabled; inverted moon + `Zz` right before deep sleep)
-- **Status Bar Indicators**:
-  - Shows active queue position (`[1/5]`), wireless status (`WIFI:LAN`, `WIFI:AP`, `WIFI:AP CON`, `BT:WAITING`, `BT:CONNECTED`), Sun + 3-bar frontlight icon, Crescent Moon sleep icon, and battery + BQ25896/BQ27220 charging status (`⚡ CHG` / `FULL` / `USB PWR`).
-- **BOOT Button (`GPIO 0`)**: Deep-sleep wake button (advances to next barcode on wake).
+  - **Left/Right halves or `< Prev` / `Next >`**: Navigate active queue (or exit portal; empty queue keeps radio active and shows management QR)
+  - **`Library` footer button**: Open on-device `Queue` | `Library` | `Playlists` | `Settings` browser, including full on-device `+ New` / `Edit` touch keyboard & playlist editor
+  - **Top-center Sun bar (`Light`)**: Cycle through `Off → Low → Med → High → Off` (3 configurable 5%-step presets)
+  - **Moon icon**: Toggle 3-minute auto-sleep (slashed moon = disabled)
+  - **`Zz` icon**: **Sleep Now** immediately (shows `SLEEPING` badge and sleeps)
+  - **Bottom-right Counter (`-` | `# N +`)**: Increment/decrement per-barcode persistent counter
+- **BOOT Button (`GPIO 0`)**: Wake button (advances to next barcode on wake).
 
-## Wireless Sync Options
-1. **Wi-Fi Sync (`Wi-Fi LAN` with automatic `Offline SoftAP` fallback):**
-   - If home/work Wi-Fi credentials are saved (via the Web UI **Wi-Fi** button or BLE), PaperCode connects to your router (`http://papercode.local` on desktop + LAN IP QR and STA MAC).
-   - If no Wi-Fi is saved or the network is out of range, it automatically falls back to the offline hotspot (`PaperCode-XXXX` / `192.168.4.1`, displaying the AP MAC).
-2. **Bluetooth (BLE) Sync (`NimBLE` Nordic UART Service):**
-   - Advertises as `PaperCode-XXXX` (displaying BLE MAC on screen) while keeping your phone on normal Wi-Fi/5G.
-   - Host `docs/index.html` on GitHub Pages (HTTPS, e.g. `https://ubertesla.github.io/PaperCode/`) and open it in **Android Chrome** (or Desktop Chrome/Edge, or **Bluefy** on iOS) to manage the Queue, Library, Playlists, Device Settings, and Wi-Fi credentials over BLE.
+## Wireless & USB Sync Options
+1. **Bluetooth (BLE) Sync**: Instant startup (`PaperCode-XXXX`), works with the offline-capable PWA at `docs/index.html` (Android/Desktop Chrome/Edge, or Bluefy on iOS).
+2. **USB CDC Mode**: Plug USB-C into a computer and click **Connect USB** in `docs/index.html` (or send `PC:{"cmd":"state"}` at 115200 baud).
+3. **Offline SoftAP (`PaperCode-XXXX` / `192.168.4.1`)**: Direct hotspot with an on-page Wi-Fi reconnect banner.
+4. **Wi-Fi LAN (`http://papercode.local` + IP QR)**: Includes captive-portal detection and auto-accept/custom form submit tools for guest Wi-Fi networks.
 
 ## Build & Flash via USB (Development)
 ```powershell

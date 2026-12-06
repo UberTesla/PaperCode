@@ -12,6 +12,8 @@ BarcodeItem readBarcodeObject(JsonObject obj, const String &fallbackId) {
     item.code = obj["code"] | "";
     item.type = obj["type"] | "auto";
     item.notes = obj["notes"] | "";
+    item.count = max<int32_t>(0, obj["count"] | 0);
+    item.inLibrary = obj["inLibrary"].is<bool>() ? obj["inLibrary"].as<bool>() : true;
     return item;
 }
 
@@ -21,6 +23,8 @@ void writeBarcodeObject(JsonObject obj, const BarcodeItem &item) {
     obj["code"] = item.code;
     obj["type"] = item.type;
     obj["notes"] = item.notes;
+    if (item.count > 0) obj["count"] = item.count;
+    if (!item.inLibrary) obj["inLibrary"] = false;
 }
 
 }  // namespace

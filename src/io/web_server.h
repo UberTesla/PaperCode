@@ -9,6 +9,8 @@ class BarcodeWebServer {
 public:
     BarcodeWebServer();
     void start();
+    void startSoftApOnly();
+    bool startStaOrFallback();
     void stop();
     void handle();
 
@@ -65,9 +67,13 @@ private:
     void handleWifiStatus();
     void handleWifiScan();
     void handleWifiConfig();
+    void handleWifiPortalGet();
+    void handleWifiPortalAccept();
+    void handleWifiPortalSubmit();
 
     void handleLibraryUpsert();
     void handleLibraryDelete();
+    void handleItemCount();
     void handlePlaylistUpsert();
     void handlePlaylistDelete();
     void handlePlaylistLoad();

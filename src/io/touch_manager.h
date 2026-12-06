@@ -9,7 +9,10 @@ enum TouchAction {
     TOUCH_MENU,
     TOUCH_LIBRARY,
     TOUCH_LIGHT,
-    TOUCH_SLEEP
+    TOUCH_SLEEP,
+    TOUCH_SLEEP_NOW,
+    TOUCH_COUNT_DEC,
+    TOUCH_COUNT_INC
 };
 
 class TouchManager {

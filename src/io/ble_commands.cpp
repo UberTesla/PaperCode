@@ -1,10 +1,19 @@
 #include "ble_manager.h"
 #include "power_manager.h"
 #include "device_identity.h"
+#include "wifi_portal_probe.h"
 #include "../config/app_config.h"
 #include "../core/queue_manager.h"
 #include "../storage/storage_adapter.h"
 #include <ArduinoJson.h>
+
+String BleManager::executeExternalJson(const String &jsonStr) {
+    String out;
+    _captureOut = &out;
+    processJsonCommand(jsonStr);
+    _captureOut = nullptr;
+    return out;
+}
 
 void BleManager::processCommand(const String &raw) {
     String cmd = raw;
@@ -19,7 +28,7 @@ void BleManager::processCommand(const String &raw) {
     String lower = cmd;
     lower.toLowerCase();
     if (lower == "list" || lower == "queue") {
-        sendQueueResponse();
+        sendQueueResponse(true);
     } else if (lower == "next") {
         Queue.next();
         _needsPreview = true;
@@ -49,8 +58,10 @@ void BleManager::processJsonCommand(const String &jsonStr) {
     }
 
     const String cmd = doc["cmd"] | "";
-    if (cmd == "queue" || cmd == "state") {
-        sendQueueResponse();
+    if (cmd == "queue") {
+        sendQueueResponse(true);
+    } else if (cmd == "state") {
+        sendQueueResponse(false);
     } else if (cmd == "add") {
         const int editIdx = doc["index"] | -1;
         BarcodeItem item = {
@@ -58,7 +69,9 @@ void BleManager::processJsonCommand(const String &jsonStr) {
             doc["title"] | "Barcode",
             doc["code"] | "",
             doc["type"] | "auto",
-            doc["notes"] | ""
+            doc["notes"] | "",
+            max<int32_t>(0, doc["count"] | 0),
+            true
         };
         if (item.code.length() == 0) {
             sendAck("add", false, "Empty code");
@@ -111,20 +124,24 @@ void BleManager::processJsonCommand(const String &jsonStr) {
     }
 }
 
-void BleManager::sendQueueResponse() {
+void BleManager::sendQueueResponse(bool includeItems) {
     JsonDocument doc;
-    doc["cmd"] = "queue";
+    doc["cmd"] = includeItems ? "queue" : "state";
     doc["version"] = QUEUE_SCHEMA_VERSION;
 
-    JsonArray itemsArr = doc["items"].to<JsonArray>();
-    for (size_t i = 0; i < Queue.count(); i++) {
-        BarcodeItem item = Queue.getItem(i);
-        JsonObject obj = itemsArr.add<JsonObject>();
-        obj["id"] = item.id;
-        obj["title"] = item.title;
-        obj["code"] = item.code;
-        obj["type"] = item.type;
-        obj["notes"] = item.notes;
+    if (includeItems) {
+        JsonArray itemsArr = doc["items"].to<JsonArray>();
+        for (size_t i = 0; i < Queue.count(); i++) {
+            BarcodeItem item = Queue.getItem(i);
+            JsonObject obj = itemsArr.add<JsonObject>();
+            obj["id"] = item.id;
+            obj["title"] = item.title;
+            obj["code"] = item.code;
+            obj["type"] = item.type;
+            obj["notes"] = item.notes;
+            if (item.count > 0) obj["count"] = item.count;
+            if (!item.inLibrary) obj["inLibrary"] = false;
+        }
     }
 
     JsonArray libArr = doc["library"].to<JsonArray>();
@@ -135,6 +152,8 @@ void BleManager::sendQueueResponse() {
         obj["code"] = item.code;
         obj["type"] = item.type;
         obj["notes"] = item.notes;
+        if (item.count > 0) obj["count"] = item.count;
+        if (!item.inLibrary) obj["inLibrary"] = false;
     }
 
     JsonArray plArr = doc["playlists"].to<JsonArray>();
@@ -143,15 +162,11 @@ void BleManager::sendQueueResponse() {
         obj["id"] = pl.id;
         obj["name"] = pl.name;
         JsonArray ids = obj["itemIds"].to<JsonArray>();
-        for (const auto &id : pl.itemIds) {
-            ids.add(id);
-        }
+        for (const auto &id : pl.itemIds) ids.add(id);
     }
 
     JsonArray qIdsArr = doc["queue"].to<JsonArray>();
-    for (const auto &id : Queue.getQueueIds()) {
-        qIdsArr.add(id);
-    }
+    for (const auto &id : Queue.getQueueIds()) qIdsArr.add(id);
 
     doc["activePlaylistId"] = Queue.getActivePlaylistId();
     doc["activeIndex"] = Queue.getActiveIndex();
@@ -164,12 +179,15 @@ void BleManager::sendQueueResponse() {
     doc["charging"] = (ps.chargeState == CHARGE_CHARGING);
     doc["chargeState"] = static_cast<int>(ps.chargeState);
     doc["sleepEnabled"] = Storage.loadSleepEnabled();
+    doc["s3Wake"] = Storage.loadS3WakeEnabled();
     doc["frontlight"] = Power.getFrontlight();
     doc["lightSlot"] = Power.getActiveLightSlot();
     JsonArray lpArr = doc["lightPresets"].to<JsonArray>();
-    for (size_t i = 0; i < LIGHT_PRESET_COUNT; i++) {
-        lpArr.add(Power.getLightPreset(i));
-    }
+    for (size_t i = 0; i < LIGHT_PRESET_COUNT; i++) lpArr.add(Power.getLightPreset(i));
+
+    const CaptivePortalStatus &cp = PortalProbe.getStatus();
+    doc["portalDetected"] = cp.detected;
+    if (cp.detected) doc["portalUrl"] = cp.portalUrl;
 
     String out;
     serializeJson(doc, out);
@@ -179,12 +197,16 @@ void BleManager::sendQueueResponse() {
 void BleManager::sendWifiStatusResponse() {
     String ssid, pass;
     const bool hasSaved = Storage.loadWifiCredentials(ssid, pass);
+    const CaptivePortalStatus &cp = PortalProbe.getStatus();
     JsonDocument doc;
     doc["cmd"] = "wifi_get";
     doc["savedSsid"] = hasSaved ? ssid : "";
     doc["mdns"] = String(WIFI_MDNS_HOST) + ".local";
     doc["mac"] = DeviceIdentity::getWifiStaMac();
     doc["apSsid"] = DeviceIdentity::getSoftApSsid();
+    doc["portalDetected"] = cp.detected;
+    doc["portalUrl"] = cp.portalUrl;
+    doc["portalSummary"] = cp.summary;
     String out;
     serializeJson(doc, out);
     sendResponse(out);

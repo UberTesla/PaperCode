@@ -26,6 +26,8 @@ public:
     void setConnectedState(bool connected);
     void setPeerMtu(uint16_t mtu);
 
+    String executeExternalJson(const String &jsonStr);
+
 private:
     bool _running;
     volatile bool _connected;
@@ -38,13 +40,15 @@ private:
     String _rxAccum;
     String _pendingCmd;
     bool _hasPendingCmd;
+    String *_captureOut;
 
     void processCommand(const String &raw);
     void processJsonCommand(const String &jsonStr);
     bool processExtendedJsonCommand(const String &cmd, const String &jsonStr);
-    void sendQueueResponse();
+    void sendQueueResponse(bool includeItems);
     void sendWifiStatusResponse();
     void sendSettingsResponse();
+    void sendPortalStatusResponse(const char *cmdName, bool ok, const String &msg);
     void sendAck(const char *cmd, bool ok, const char *msg = nullptr);
     void sendResponse(const String &payload);
 };

@@ -49,6 +49,7 @@ public:
 
     bool wasWokenByButton() const;
     void enterDeepSleep();
+    bool enterLightSleepForS3Wake();
 
 private:
     uint8_t _frontlight;

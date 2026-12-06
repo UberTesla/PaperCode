@@ -130,6 +130,19 @@ void StorageAdapter::saveSleepEnabled(bool enabled) {
     prefs.end();
 }
 
+bool StorageAdapter::loadS3WakeEnabled() {
+    prefs.begin(PREFS_NAMESPACE, true);
+    bool en = prefs.getBool(PREFS_KEY_S3_WAKE, false);
+    prefs.end();
+    return en;
+}
+
+void StorageAdapter::saveS3WakeEnabled(bool enabled) {
+    prefs.begin(PREFS_NAMESPACE, false);
+    prefs.putBool(PREFS_KEY_S3_WAKE, enabled);
+    prefs.end();
+}
+
 uint8_t StorageAdapter::loadFrontlight() {
     prefs.begin(PREFS_NAMESPACE, true);
     uint8_t lvl = prefs.getUChar(PREFS_KEY_FRONTLIGHT, DEFAULT_FRONTLIGHT);

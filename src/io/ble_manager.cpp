@@ -10,8 +10,12 @@ static NimBLECharacteristic *s_txChar = nullptr;
 
 class BleServerCallbacks : public NimBLEServerCallbacks {
     void onConnect(NimBLEServer *pServer, ble_gap_conn_desc *desc) override {
-        (void)pServer;
-        BleSync.setPeerMtu(desc ? pServer->getPeerMTU(desc->conn_handle) : BLE_ATT_DEFAULT_MTU);
+        if (desc) {
+            BleSync.setPeerMtu(pServer->getPeerMTU(desc->conn_handle));
+            pServer->updateConnParams(desc->conn_handle, BLE_CONN_MIN_INTERVAL, BLE_CONN_MAX_INTERVAL, 0, 400);
+        } else {
+            BleSync.setPeerMtu(BLE_ATT_DEFAULT_MTU);
+        }
         BleSync.setConnectedState(true);
     }
     void onDisconnect(NimBLEServer *pServer) override {
@@ -49,7 +53,8 @@ BleManager::BleManager()
       _shouldExitBle(false),
       _needsPreview(false),
       _needsSettingsRefresh(false),
-      _hasPendingCmd(false) {}
+      _hasPendingCmd(false),
+      _captureOut(nullptr) {}
 
 bool BleManager::start() {
     if (_running) return true;
@@ -79,15 +84,16 @@ bool BleManager::start() {
     pRx->setCallbacks(&s_rxCb);
     pService->start();
 
-    // Primary ADV (<= 31 bytes): Flags (3B) + Complete Name (2 + len) + Appearance (4B)
+    // Primary ADV (31B max): Flags (3B) + 128-bit NUS UUID (18B) + Short Name "PaperCod" (10B) = 31B
     NimBLEAdvertisementData advData;
     advData.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
-    advData.setName(devName.c_str());
-    advData.setAppearance(BLE_APPEARANCE_DISPLAY);
+    advData.setCompleteServices(NimBLEUUID(BLE_NUS_SERVICE_UUID));
+    advData.setShortName("PaperCod");
 
-    // Scan Response (<= 31 bytes): Complete 128-bit NUS UUID (18B)
+    // Scan Response (<= 31B): Complete Name "PaperCode-XXXX" (16B) + Preferred Conn Params (6B) = 22B
     NimBLEAdvertisementData scanData;
-    scanData.setCompleteServices(NimBLEUUID(BLE_NUS_SERVICE_UUID));
+    scanData.setName(devName.c_str());
+    scanData.setPreferredParams(BLE_CONN_MIN_INTERVAL, BLE_CONN_MAX_INTERVAL);
 
     NimBLEAdvertising *pAdv = NimBLEDevice::getAdvertising();
     pAdv->setAdvertisementData(advData);
@@ -168,6 +174,10 @@ void BleManager::handle() {
 }
 
 void BleManager::sendResponse(const String &payload) {
+    if (_captureOut != nullptr) {
+        *_captureOut = payload;
+        return;
+    }
     if (!s_txChar || !_connected) return;
     String framed = payload + "\n";
     const size_t total = framed.length();

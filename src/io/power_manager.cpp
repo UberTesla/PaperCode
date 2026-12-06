@@ -237,3 +237,26 @@ void PowerManager::enterDeepSleep() {
     esp_sleep_enable_ext0_wakeup(static_cast<gpio_num_t>(PIN_BTN_BOOT), 0);
     esp_deep_sleep_start();
 }
+
+bool PowerManager::enterLightSleepForS3Wake() {
+    Serial.println("[POWER] Entering light sleep (wake on S3 INT GPIO 38 or BOOT GPIO 0)...");
+    const uint8_t restorePwm = _frontlight;
+    const uint8_t restorePct = _frontlightPct;
+    applyFrontlightRaw(0, 0);
+    Serial.flush();
+
+    pinMode(PIN_PCA9535_INT, INPUT_PULLUP);
+    pinMode(PIN_BTN_BOOT, INPUT_PULLUP);
+    gpio_wakeup_enable(static_cast<gpio_num_t>(PIN_PCA9535_INT), GPIO_INTR_LOW_LEVEL);
+    gpio_wakeup_enable(static_cast<gpio_num_t>(PIN_BTN_BOOT), GPIO_INTR_LOW_LEVEL);
+    esp_sleep_enable_gpio_wakeup();
+
+    esp_light_sleep_start();
+
+    gpio_wakeup_disable(static_cast<gpio_num_t>(PIN_PCA9535_INT));
+    gpio_wakeup_disable(static_cast<gpio_num_t>(PIN_BTN_BOOT));
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
+    applyFrontlightRaw(restorePwm, restorePct);
+    Serial.println("[POWER] Woke from light sleep.");
+    return true;
+}

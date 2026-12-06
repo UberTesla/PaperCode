@@ -10,6 +10,8 @@ struct BarcodeItem {
     String code;
     String type;   // "auto", "code128", "qr"
     String notes;
+    int32_t count = 0;
+    bool inLibrary = true;
 
     BarcodeFormat getFormat() const {
         return BarcodeEngine::parseFormat(type);
@@ -47,8 +49,13 @@ public:
     bool clearQueue();
     const std::vector<String> &getQueueIds() const { return _queueIds; }
 
+    // Per-Barcode Counter API
+    int32_t adjustCurrentCount(int delta);
+    bool setItemCount(const String &id, int32_t newCount);
+
     // Library API
     const std::vector<BarcodeItem> &getLibrary() const { return _library; }
+    std::vector<BarcodeItem> getVisibleLibrary() const;
     const BarcodeItem *findLibraryItem(const String &id) const;
     String upsertLibraryItem(const BarcodeItem &item, bool appendToQueue = false);
     bool deleteLibraryItem(const String &id);
@@ -79,6 +86,9 @@ private:
     String generateId(const char *prefix);
     int findLibraryIndex(const String &id) const;
     int findPlaylistIndex(const String &id) const;
+    bool isReferencedByAnyPlaylist(const String &id) const;
+    bool isInQueue(const String &id) const;
+    void pruneOrphanedHiddenItems();
     void pruneDanglingIds();
     void clampActiveIndex();
     void createDefaultQueue();

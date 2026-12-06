@@ -8,13 +8,11 @@ QueueManager::QueueManager() : _activeIndex(0), _nextIdSeq(1) {}
 
 bool QueueManager::begin() {
     _activeIndex = Storage.loadActiveIndex();
-
     if (!load()) {
-        Serial.println("[QUEUE] No existing data found. Creating default sample library & queue...");
+        Serial.println("[QUEUE] Creating default sample library & queue...");
         createDefaultQueue();
         save();
     }
-
     clampActiveIndex();
     return true;
 }
@@ -22,8 +20,7 @@ bool QueueManager::begin() {
 String QueueManager::generateId(const char *prefix) {
     char buf[32];
     snprintf(buf, sizeof(buf), "%s%lu_%lu", prefix,
-             static_cast<unsigned long>(millis()),
-             static_cast<unsigned long>(_nextIdSeq++));
+             static_cast<unsigned long>(millis()), static_cast<unsigned long>(_nextIdSeq++));
     return String(buf);
 }
 
@@ -47,11 +44,7 @@ const BarcodeItem *QueueManager::findLibraryItem(const String &id) const {
 }
 
 void QueueManager::clampActiveIndex() {
-    if (_queueIds.empty()) {
-        _activeIndex = 0;
-        return;
-    }
-    if (_activeIndex < 0 || _activeIndex >= static_cast<int>(_queueIds.size())) {
+    if (_queueIds.empty() || _activeIndex < 0 || _activeIndex >= static_cast<int>(_queueIds.size())) {
         _activeIndex = 0;
     }
 }
@@ -72,40 +65,24 @@ void QueueManager::pruneDanglingIds() {
     if (_activePlaylistId.length() > 0 && findPlaylistIndex(_activePlaylistId) < 0) {
         _activePlaylistId = "";
     }
+    pruneOrphanedHiddenItems();
     clampActiveIndex();
 }
 
-size_t QueueManager::count() const {
-    return _queueIds.size();
-}
-
-int QueueManager::getActiveIndex() const {
-    return _activeIndex;
-}
+size_t QueueManager::count() const { return _queueIds.size(); }
+int QueueManager::getActiveIndex() const { return _activeIndex; }
 
 void QueueManager::setActiveIndex(int index) {
-    if (_queueIds.empty()) {
-        _activeIndex = 0;
-        return;
-    }
+    if (_queueIds.empty()) { _activeIndex = 0; return; }
     const int n = static_cast<int>(_queueIds.size());
-    if (index < 0) {
-        _activeIndex = n - 1;
-    } else if (index >= n) {
-        _activeIndex = 0;
-    } else {
-        _activeIndex = index;
-    }
+    _activeIndex = (index < 0) ? (n - 1) : ((index >= n) ? 0 : index);
     Storage.saveActiveIndex(_activeIndex);
 }
 
 BarcodeItem QueueManager::getCurrent() const {
-    if (_queueIds.empty()) {
-        return {"0", "Queue Empty", "EMPTY", "code128", "Add barcodes or load a playlist via Sync"};
-    }
+    if (_queueIds.empty()) return {"0", "Queue Empty", "EMPTY", "code128", "", 0, true};
     const size_t idx = (_activeIndex >= 0 && _activeIndex < static_cast<int>(_queueIds.size()))
-                           ? static_cast<size_t>(_activeIndex)
-                           : 0;
+                           ? static_cast<size_t>(_activeIndex) : 0;
     return getItem(idx);
 }
 
@@ -114,7 +91,7 @@ BarcodeItem QueueManager::getItem(size_t index) const {
         const BarcodeItem *found = findLibraryItem(_queueIds[index]);
         if (found) return *found;
     }
-    return {"", "", "", "auto", ""};
+    return {"", "", "", "auto", "", 0, true};
 }
 
 void QueueManager::next() {
@@ -131,16 +108,16 @@ void QueueManager::prev() {
 }
 
 bool QueueManager::add(const BarcodeItem &item) {
-    if (item.code.length() == 0) return false;
-    return upsertLibraryItem(item, true).length() > 0;
+    return (item.code.length() > 0) && (upsertLibraryItem(item, true).length() > 0);
 }
 
 bool QueueManager::update(size_t index, const BarcodeItem &item) {
     if (index >= _queueIds.size() || item.code.length() == 0) return false;
+    const int libIdx = findLibraryIndex(_queueIds[index]);
+    if (libIdx < 0) return false;
     BarcodeItem updated = item;
     updated.id = _queueIds[index];
-    const int libIdx = findLibraryIndex(updated.id);
-    if (libIdx < 0) return false;
+    updated.inLibrary = _library[static_cast<size_t>(libIdx)].inLibrary;
     _library[static_cast<size_t>(libIdx)] = updated;
     return save();
 }
@@ -152,27 +129,21 @@ bool QueueManager::remove(size_t index) {
     if (_activeIndex >= static_cast<int>(_queueIds.size())) {
         _activeIndex = max(0, static_cast<int>(_queueIds.size()) - 1);
     }
+    pruneOrphanedHiddenItems();
     Storage.saveActiveIndex(_activeIndex);
     return save();
 }
 
 bool QueueManager::move(size_t fromIndex, size_t toIndex) {
-    if (fromIndex >= _queueIds.size() || toIndex >= _queueIds.size() || fromIndex == toIndex) {
-        return false;
-    }
+    if (fromIndex >= _queueIds.size() || toIndex >= _queueIds.size() || fromIndex == toIndex) return false;
     String movedId = _queueIds[fromIndex];
     _queueIds.erase(_queueIds.begin() + static_cast<ptrdiff_t>(fromIndex));
     _queueIds.insert(_queueIds.begin() + static_cast<ptrdiff_t>(toIndex), movedId);
 
-    const int fromI = static_cast<int>(fromIndex);
-    const int toI = static_cast<int>(toIndex);
-    if (_activeIndex == fromI) {
-        _activeIndex = toI;
-    } else if (fromI < _activeIndex && _activeIndex <= toI) {
-        _activeIndex--;
-    } else if (toI <= _activeIndex && _activeIndex < fromI) {
-        _activeIndex++;
-    }
+    const int fromI = static_cast<int>(fromIndex), toI = static_cast<int>(toIndex);
+    if (_activeIndex == fromI) _activeIndex = toI;
+    else if (fromI < _activeIndex && _activeIndex <= toI) _activeIndex--;
+    else if (toI <= _activeIndex && _activeIndex < fromI) _activeIndex++;
     _activePlaylistId = "";
     Storage.saveActiveIndex(_activeIndex);
     return save();
@@ -189,100 +160,27 @@ bool QueueManager::clearQueue() {
     _queueIds.clear();
     _activePlaylistId = "";
     _activeIndex = 0;
+    pruneOrphanedHiddenItems();
     Storage.saveActiveIndex(0);
     return save();
 }
 
-String QueueManager::upsertLibraryItem(const BarcodeItem &item, bool appendToQueue) {
-    if (item.code.length() == 0) return "";
-
-    BarcodeItem entry = item;
-    if (entry.title.length() == 0) entry.title = "Barcode";
-    if (entry.type.length() == 0) entry.type = "auto";
-
-    int libIdx = (entry.id.length() > 0) ? findLibraryIndex(entry.id) : -1;
-    if (libIdx >= 0) {
-        _library[static_cast<size_t>(libIdx)] = entry;
-    } else {
-        if (entry.id.length() == 0) {
-            entry.id = generateId("b");
-        }
-        _library.push_back(entry);
-    }
-
-    if (appendToQueue) {
-        _queueIds.push_back(entry.id);
-        _activePlaylistId = "";
-    }
-    return save() ? entry.id : "";
+int32_t QueueManager::adjustCurrentCount(int delta) {
+    if (_queueIds.empty()) return 0;
+    const size_t idx = (_activeIndex >= 0 && _activeIndex < static_cast<int>(_queueIds.size()))
+                           ? static_cast<size_t>(_activeIndex) : 0;
+    const int libIdx = findLibraryIndex(_queueIds[idx]);
+    if (libIdx < 0) return 0;
+    int32_t nextVal = max<int32_t>(0, _library[static_cast<size_t>(libIdx)].count + delta);
+    _library[static_cast<size_t>(libIdx)].count = nextVal;
+    save();
+    return nextVal;
 }
 
-bool QueueManager::deleteLibraryItem(const String &id) {
+bool QueueManager::setItemCount(const String &id, int32_t newCount) {
     const int libIdx = findLibraryIndex(id);
     if (libIdx < 0) return false;
-    _library.erase(_library.begin() + static_cast<ptrdiff_t>(libIdx));
-    pruneDanglingIds();
-    Storage.saveActiveIndex(_activeIndex);
-    return save();
-}
-
-String QueueManager::getActivePlaylistName() const {
-    if (_activePlaylistId.length() == 0) return "";
-    const int idx = findPlaylistIndex(_activePlaylistId);
-    return (idx >= 0) ? _playlists[static_cast<size_t>(idx)].name : "";
-}
-
-String QueueManager::upsertPlaylist(const BarcodePlaylist &playlist) {
-    if (playlist.name.length() == 0) return "";
-
-    BarcodePlaylist clean;
-    clean.id = (playlist.id.length() > 0) ? playlist.id : generateId("p");
-    clean.name = playlist.name;
-    for (const auto &itemId : playlist.itemIds) {
-        if (findLibraryIndex(itemId) >= 0) {
-            clean.itemIds.push_back(itemId);
-        }
-    }
-
-    const int idx = findPlaylistIndex(clean.id);
-    if (idx >= 0) {
-        _playlists[static_cast<size_t>(idx)] = clean;
-    } else {
-        _playlists.push_back(clean);
-    }
-    return save() ? clean.id : "";
-}
-
-bool QueueManager::deletePlaylist(const String &id) {
-    const int idx = findPlaylistIndex(id);
-    if (idx < 0) return false;
-    _playlists.erase(_playlists.begin() + static_cast<ptrdiff_t>(idx));
-    if (_activePlaylistId == id) {
-        _activePlaylistId = "";
-    }
-    return save();
-}
-
-bool QueueManager::loadPlaylistToQueue(const String &id, bool append) {
-    const int idx = findPlaylistIndex(id);
-    if (idx < 0) return false;
-
-    const BarcodePlaylist &pl = _playlists[static_cast<size_t>(idx)];
-    if (!append) {
-        _queueIds.clear();
-        _activeIndex = 0;
-        _activePlaylistId = pl.id;
-    } else {
-        _activePlaylistId = "";
-    }
-
-    for (const auto &itemId : pl.itemIds) {
-        if (findLibraryIndex(itemId) >= 0) {
-            _queueIds.push_back(itemId);
-        }
-    }
-    clampActiveIndex();
-    Storage.saveActiveIndex(_activeIndex);
+    _library[static_cast<size_t>(libIdx)].count = max<int32_t>(0, newCount);
     return save();
 }
 
@@ -292,32 +190,21 @@ void QueueManager::createDefaultQueue() {
     _queueIds.clear();
     _activePlaylistId = "";
     for (size_t i = 0; i < DEFAULT_BARCODE_COUNT; i++) {
-        BarcodeItem item = {
-            DEFAULT_BARCODES[i].id,
-            DEFAULT_BARCODES[i].title,
-            DEFAULT_BARCODES[i].code,
-            DEFAULT_BARCODES[i].type,
-            DEFAULT_BARCODES[i].notes
-        };
+        BarcodeItem item = {DEFAULT_BARCODES[i].id, DEFAULT_BARCODES[i].title,
+                            DEFAULT_BARCODES[i].code, DEFAULT_BARCODES[i].type,
+                            DEFAULT_BARCODES[i].notes, 0, true};
         _library.push_back(item);
         _queueIds.push_back(item.id);
     }
     _activeIndex = 0;
 }
 
-bool QueueManager::save() {
-    return Storage.writeQueueJson(exportJson());
-}
+bool QueueManager::save() { return Storage.writeQueueJson(exportJson()); }
 
 bool QueueManager::load() {
     String jsonStr;
-    if (!Storage.readQueueJson(jsonStr)) {
-        return false;
-    }
-    if (!parseJson(jsonStr)) {
-        return false;
-    }
-    Serial.printf("[QUEUE] Loaded %u library items, %u playlists, %u queued from %s\n",
+    if (!Storage.readQueueJson(jsonStr) || !parseJson(jsonStr)) return false;
+    Serial.printf("[QUEUE] Loaded %u items, %u playlists, %u queued from %s\n",
                   static_cast<unsigned int>(_library.size()),
                   static_cast<unsigned int>(_playlists.size()),
                   static_cast<unsigned int>(_queueIds.size()),
@@ -326,14 +213,10 @@ bool QueueManager::load() {
 }
 
 bool QueueManager::importJson(const String &jsonStr) {
-    if (!parseJson(jsonStr)) {
-        return false;
-    }
+    if (!parseJson(jsonStr)) return false;
     _activeIndex = 0;
     Storage.saveActiveIndex(_activeIndex);
     return save();
 }
 
-bool QueueManager::isSDCard() const {
-    return Storage.isSDCard();
-}
+bool QueueManager::isSDCard() const { return Storage.isSDCard(); }

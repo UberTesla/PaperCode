@@ -11,11 +11,20 @@
 #define DNS_PORT                 53
 #define HTTP_PORT                80
 
-// Existing Wi-Fi (STA) + mDNS
+// Existing Wi-Fi (STA) + mDNS + Captive Portal Probe
 #define WIFI_MDNS_HOST           "papercode"
 #define WIFI_STA_TIMEOUT_MS      10000UL
 #define WIFI_SCAN_MAX_RESULTS    15
 #define WIFI_CLIENT_ACTIVE_MS    60000UL
+#define PORTAL_PROBE_HOST        "connectivitycheck.gstatic.com"
+#define PORTAL_PROBE_PATH        "/generate_204"
+#define PORTAL_PROBE_TIMEOUT_MS  3000UL
+#define PORTAL_MAX_BODY_BYTES    4096
+
+// USB CDC Serial Companion Bridge
+#define USB_CMD_PREFIX           "PC:"
+#define USB_MAX_RX_BYTES         24576
+#define USB_CLIENT_ACTIVE_MS     60000UL
 
 // Device Identifiers
 #define APPEND_MAC_TO_IDENTIFIERS 1
@@ -31,10 +40,12 @@
 #define BLE_DEFAULT_MTU          256
 #define BLE_ATT_HEADER_BYTES     3
 #define BLE_ATT_DEFAULT_MTU      23
-#define BLE_TX_CHUNK_DELAY_MS    12
-#define BLE_ADV_MIN_INTERVAL     0x20  // 20ms (units of 0.625ms)
-#define BLE_ADV_MAX_INTERVAL     0x40  // 40ms (units of 0.625ms)
-#define BLE_APPEARANCE_DISPLAY   0x0080
+#define BLE_TX_CHUNK_DELAY_MS    20
+#define BLE_TX_NOTIFY_RETRIES    5
+#define BLE_ADV_MIN_INTERVAL     0x20  // 20ms
+#define BLE_ADV_MAX_INTERVAL     0x40  // 40ms
+#define BLE_CONN_MIN_INTERVAL    0x06  // 7.5ms
+#define BLE_CONN_MAX_INTERVAL    0x12  // 22.5ms
 #define BLE_COMPANION_URL        "https://ubertesla.github.io/PaperCode/"
 
 // Storage & Preferences
@@ -45,6 +56,7 @@
 #define PREFS_KEY_STA_SSID       "sta_ssid"
 #define PREFS_KEY_STA_PASS       "sta_pass"
 #define PREFS_KEY_SLEEP_EN       "sleep_en"
+#define PREFS_KEY_S3_WAKE        "s3_wake"
 #define PREFS_KEY_FRONTLIGHT     "frontlight"
 #define PREFS_KEY_LIGHT_P1       "light_p1"
 #define PREFS_KEY_LIGHT_P2       "light_p2"
@@ -53,7 +65,7 @@
 #define PREFS_KEY_ACTIVE_PL      "active_pl"
 
 // Power & Input Timing
-#define INACTIVITY_TIMEOUT_MS    180000UL  // 3 minutes before deep sleep
+#define INACTIVITY_TIMEOUT_MS    180000UL  // 3 minutes before sleep
 #define POWER_POLL_INTERVAL_MS   10000UL
 #define BATT_REFRESH_DELTA_PCT   5
 #define SLEEP_BADGE_HOLD_MS      200

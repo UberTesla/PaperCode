@@ -2,12 +2,12 @@
 #include "device_identity.h"
 #include "web_server.h"
 #include "ble_manager.h"
+#include "usb_serial_bridge.h"
 #include "../config/app_config.h"
-#include "../storage/storage_adapter.h"
 
 static void fillManagementInfo(StatusBarContext &ctx, SyncMode mode) {
     ctx.mgmtQrPayload = "";
-    if (mode == SYNC_WIFI) {
+    if (mode == SYNC_WIFI_STA || mode == SYNC_WIFI_AP) {
         const String url = "http://" + WebManager.getIpAddress();
         ctx.mgmtQrPayload = url;
         if (WebManager.isStaMode()) {
@@ -23,7 +23,7 @@ static void fillManagementInfo(StatusBarContext &ctx, SyncMode mode) {
         ctx.mgmtLine2 = "BLE MAC: " + DeviceIdentity::getBleMac();
     } else {
         ctx.mgmtLine1 = "Double-click S3 or tap Sync";
-        ctx.mgmtLine2 = "to start Wi-Fi or Bluetooth management";
+        ctx.mgmtLine2 = "to start BLE, Offline AP, or Wi-Fi LAN";
     }
 }
 
@@ -40,7 +40,7 @@ StatusBarContext buildStatusBarContext(SyncMode mode, bool sleepEnabled, bool sl
     ctx.sleeping = sleeping;
     ctx.power = Power.readPowerStatus();
 
-    if (mode == SYNC_WIFI) {
+    if (mode == SYNC_WIFI_STA || mode == SYNC_WIFI_AP) {
         const bool active = WebManager.hasActiveClient();
         ctx.connBadge = WebManager.isStaMode() ? (active ? "WIFI:LAN CON" : "WIFI:LAN")
                                                : (active ? "WIFI:AP CON" : "WIFI:AP");
@@ -48,6 +48,9 @@ StatusBarContext buildStatusBarContext(SyncMode mode, bool sleepEnabled, bool sl
     } else if (mode == SYNC_BLE) {
         ctx.connBadge = BleSync.isConnected() ? "BT:CONNECTED" : "BT:WAITING";
         ctx.connInverted = BleSync.isConnected();
+    } else if (UsbBridge.hasActiveClient()) {
+        ctx.connBadge = "USB:CONNECTED";
+        ctx.connInverted = true;
     }
 
     fillManagementInfo(ctx, mode);

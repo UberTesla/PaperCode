@@ -5,6 +5,9 @@
 #include "browser_controller.h"
 #include "../core/queue_manager.h"
 
+struct KeyboardViewState;
+struct EditorViewState;
+
 struct StatusBarContext {
     size_t index;
     size_t total;
@@ -27,12 +30,16 @@ public:
     DisplayManager();
     bool begin();
     void powerOff();
+    void powerSleepLight();
+    void clearExpanderInterrupt();
 
     void showBarcode(const BarcodeItem &item, const StatusBarContext &status);
     void showEmptyQueue(const StatusBarContext &status);
     void showBrowser(const BrowserViewState &view);
-    void showWifiPortal(const String &ssid, const String &pass, const String &ip, const String &apMac, int clients);
-    void showWifiLanPortal(const String &ssid, const String &ip, const String &mdnsHost, const String &staMac);
+    void showEditor(const EditorViewState &view);
+    void showKeyboard(const KeyboardViewState &view);
+    void showWifiPortal(const String &ssid, const String &pass, const String &ip, const String &apMac, int clients, bool hasSavedWifi);
+    void showWifiLanPortal(const String &ssid, const String &ip, const String &mdnsHost, const String &staMac, const String &portalUrl);
     void showBlePortal(const String &deviceName, const String &bleMac, bool connected, const String &companionUrl);
     void showMessage(const String &title, const String &message);
     void showSleepBadge(const StatusBarContext &status);
@@ -45,9 +52,11 @@ private:
     void drawStatusBar(const StatusBarContext &ctx);
     void drawPill(int32_t x, int32_t y, int32_t w, int32_t h, const String &label, bool inverted);
     void drawBatteryAndCharge(const PowerStatus &ps);
+    void drawCounterWidget(int32_t count);
     void drawNavigationBar();
     void drawSyncFooter(const String &centerLabel);
     void drawCenteredText(const String &text, int32_t y, int32_t minX, int32_t maxX, bool titleFont, uint8_t color);
+    void drawCenteredBoldSub(const String &text, int32_t y, int32_t minX, int32_t maxX, uint8_t color);
     void updateScreen();
 };
 
