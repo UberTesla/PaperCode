@@ -3,14 +3,16 @@
 #include <Arduino.h>
 
 struct CaptivePortalStatus {
-    bool checked = false;
-    bool detected = false;
-    int httpCode = 0;
+    bool checked;
+    bool detected;
+    int httpCode;
     String portalUrl;
     String formAction;
     String formMethod;
     String formFields;
     String summary;
+
+    CaptivePortalStatus() : checked(false), detected(false), httpCode(0) {}
 };
 
 class WifiPortalProbe {

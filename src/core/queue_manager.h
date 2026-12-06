@@ -10,8 +10,15 @@ struct BarcodeItem {
     String code;
     String type;   // "auto", "code128", "qr"
     String notes;
-    int32_t count = 0;
-    bool inLibrary = true;
+    int32_t count;
+    bool inLibrary;
+
+    BarcodeItem() : count(0), inLibrary(true) {}
+    BarcodeItem(const String &id_, const String &title_, const String &code_,
+                const String &type_, const String &notes_,
+                int32_t count_ = 0, bool inLibrary_ = true)
+        : id(id_), title(title_), code(code_), type(type_),
+          notes(notes_), count(count_), inLibrary(inLibrary_) {}
 
     BarcodeFormat getFormat() const {
         return BarcodeEngine::parseFormat(type);
