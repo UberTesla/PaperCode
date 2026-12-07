@@ -2,92 +2,137 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0d1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <title>PaperCode — PWA Companion (BLE &amp; USB)</title>
 <style>
-:root{--bg:#0d1117;--surface:#161b22;--card:#21262d;--border:#30363d;--primary:#238636;--accent:#58a6ff;--danger:#da3633;--text:#c9d1d9;--heading:#f0f6fc;--muted:#8b949e}
+:root{--bg:#0d1117;--surface:#161b22;--card:#21262d;--border:#30363d;--primary:#238636;--accent:#58a6ff;--danger:#da3633;--text:#c9d1d9;--heading:#f0f6fc;--muted:#8b949e;--target-size:38px}
+@media (pointer:coarse){:root{--target-size:44px}}
 *{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,sans-serif}
-body{background:var(--bg);color:var(--text);padding-bottom:92px}
-header{background:var(--surface);border-bottom:1px solid var(--border);padding:12px 14px;position:sticky;top:0;z-index:50;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.logo-title{font-size:1.05rem;font-weight:700;color:var(--heading)}
-.hdr-right{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.status-pill{font-size:.72rem;padding:5px 9px;border-radius:12px;background:rgba(88,166,255,.15);color:var(--accent);border:1px solid rgba(88,166,255,.3)}
-.container{max-width:660px;margin:0 auto;padding:14px}
-.banner{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px}
-.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--surface);padding:4px;border-radius:10px;border:1px solid var(--border);margin-bottom:14px}
-.tab-btn{min-height:40px;background:transparent;border:none;color:var(--muted);font-size:.88rem;border-radius:7px}
+html{scroll-padding-top:calc(5rem + env(safe-area-inset-top,0px));scroll-padding-bottom:calc(5.25rem + env(safe-area-inset-bottom,0px))}
+body{background:var(--bg);color:var(--text);overflow-wrap:break-word;padding-bottom:calc(5.25rem + env(safe-area-inset-bottom,0px))}
+:where(button,select,input:not([type="checkbox"],[type="radio"]),.check-row){min-block-size:var(--target-size);min-inline-size:var(--target-size);touch-action:manipulation}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header{background:var(--surface);border-bottom:1px solid var(--border);padding:max(.65rem,env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) .65rem max(14px,env(safe-area-inset-left,0px));position:sticky;top:0;z-index:50;display:flex;flex-direction:column;gap:8px}
+.hdr-top{display:flex;justify-content:space-between;align-items:center;gap:8px;min-inline-size:0}
+.logo-title{font-size:1.05rem;font-weight:700;color:var(--heading);text-wrap:balance}
+.hdr-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.hdr-actions button{flex:1 1 auto}
+.status-pill{display:inline-flex;align-items:center;gap:6px;font-size:.75rem;padding:5px 10px;border-radius:999px;background:rgba(139,148,158,.14);color:var(--muted);border:1px solid var(--border);max-inline-size:66vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status-pill::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--muted);flex:none}
+.status-pill.connected{background:rgba(35,134,54,.18);color:#7ee787;border-color:rgba(63,185,80,.45)}
+.status-pill.connected::before{background:#3fb950}
+.container{max-width:660px;margin:0 auto;padding:12px max(12px,env(safe-area-inset-right,0px)) 16px max(12px,env(safe-area-inset-left,0px))}
+.banner{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px}
+.conn-wrap{display:flex;flex-direction:column;gap:10px}
+.conn-meta{min-inline-size:0}
+.conn-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.conn-actions .conn-main{grid-column:1 / -1;min-block-size:50px;font-size:1rem}
+.conn-card.connected{padding:10px 12px}
+.conn-card.connected .conn-wrap{flex-direction:row;align-items:center;justify-content:space-between;gap:8px}
+.conn-card.connected .conn-actions{display:flex;flex-wrap:wrap;flex:none}
+.conn-card.connected .conn-main{min-block-size:var(--target-size);font-size:.86rem;padding:6px 12px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--surface);padding:4px;border-radius:12px;border:1px solid var(--border);margin-bottom:12px}
+.tab-btn{min-block-size:var(--target-size);background:transparent;border:none;color:var(--muted);font-size:.88rem;border-radius:8px;padding:6px 4px}
 .tab-btn.active{background:var(--card);color:var(--heading);border:1px solid var(--border)}
-.toolbar{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
-button{cursor:pointer;border-radius:8px;font-weight:600;font-size:.92rem;min-height:46px;padding:9px 12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;color:var(--heading);background:var(--card);border:1px solid var(--border)}
+.toolbar{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+button{cursor:pointer;border-radius:10px;font-weight:600;font-size:.92rem;min-block-size:var(--target-size);padding:9px 12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;color:var(--heading);background:var(--card);border:1px solid var(--border);transition:transform .08s ease}
+button:active:not(:disabled){transform:scale(.98)}
 button:disabled{opacity:.45;cursor:not-allowed}
 .btn-primary{background:var(--primary);border-color:transparent;color:#fff}
 .btn-accent{background:#1f6feb;border-color:transparent;color:#fff}
 .btn-danger{background:var(--danger);border-color:transparent;color:#fff}
-.btn-sm{min-height:36px;padding:5px 9px;font-size:.8rem}
+.btn-ghost{background:transparent;border-color:transparent;color:var(--muted)}
+.btn-sm{min-block-size:var(--target-size);padding:6px 11px;font-size:.84rem}
 .section-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap}
-.section-title{font-size:.82rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
-.card-list{display:flex;flex-direction:column;gap:10px}
-.item-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px}
+.section-title{font-size:.8rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.card-list{container:cards / inline-size;display:flex;flex-direction:column;gap:10px}
+.item-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px}
 .item-card.active{border-color:var(--accent);box-shadow:0 0 12px rgba(88,166,255,.2)}
 .card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:6px}
-.card-title{font-size:1rem;font-weight:600;color:var(--heading)}
-.badge{font-size:.68rem;font-weight:700;text-transform:uppercase;padding:2px 7px;border-radius:6px;border:1px solid var(--border);color:var(--muted);white-space:nowrap}
+.card-title{font-size:1rem;font-weight:600;color:var(--heading);text-wrap:balance;min-inline-size:0}
+.badge{font-size:.68rem;font-weight:700;text-transform:uppercase;padding:3px 7px;border-radius:6px;border:1px solid var(--border);color:var(--muted);white-space:nowrap;flex:none}
 .badge-code128{color:#ff7b72;border-color:rgba(255,123,114,.35)}
 .badge-qr{color:#79c0ff;border-color:rgba(121,192,255,.35)}
-.card-code{font-family:monospace;font-size:.88rem;background:var(--bg);padding:7px 9px;border-radius:6px;border:1px solid var(--card);margin-bottom:6px;word-break:break-all;color:#79c0ff}
-.card-notes{font-size:.8rem;color:var(--muted);margin-bottom:8px}
-.card-actions{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--border);padding-top:8px;gap:6px;flex-wrap:wrap}
+.card-code{font-family:monospace;font-size:.88rem;background:var(--bg);padding:8px 10px;border-radius:8px;border:1px solid var(--card);margin-bottom:6px;overflow-wrap:anywhere;color:#79c0ff}
+.card-notes{font-size:.82rem;color:var(--muted);margin-bottom:8px;text-wrap:pretty}
+.card-actions{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--border);padding-top:10px}
+.card-act-main,.card-act-sub{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.card-act-main .act-primary{flex:1 1 130px}
+.card-act-sub .act-del{margin-inline-start:auto}
+@container cards (inline-size > 34rem){
+  .card-actions{flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap}
+  .card-act-main{flex:1 1 auto}
+  .card-act-sub .act-del{margin-inline-start:0}
+}
 .action-group{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.cnt-pill{display:inline-flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:2px 4px}
-.bottom-bar{position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-top:1px solid var(--border);padding:10px 14px;display:flex;gap:10px;max-width:660px;margin:0 auto;z-index:50}
-.bottom-bar button{flex:1}
-dialog{margin:auto;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:14px;width:min(94vw,500px);max-height:90vh;overflow-y:auto;padding:18px}
+.cnt-pill{display:inline-flex;align-items:center;gap:2px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:2px}
+.cnt-pill button{min-inline-size:var(--target-size);padding:4px 10px;border:none;background:transparent}
+.cnt-val{min-inline-size:2.2rem;text-align:center;font-size:.86rem;font-weight:600;padding:0 2px}
+.bottom-bar{position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-top:1px solid var(--border);padding:.65rem max(12px,env(safe-area-inset-right,0px)) max(.75rem,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));display:flex;gap:10px;max-width:660px;margin:0 auto;z-index:50}
+.bottom-bar button{flex:1;min-block-size:46px}
+dialog{margin:auto;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:16px;width:min(94dvw,520px);max-block-size:90dvh;overflow-y:auto;padding:16px}
 dialog:modal{overscroll-behavior:contain}
 dialog::backdrop{background:rgba(0,0,0,.75);backdrop-filter:blur(3px);overflow:hidden;overscroll-behavior:contain}
-.dlg-title{font-size:1.15rem;font-weight:700;color:var(--heading);margin-bottom:12px}
+.dlg-hdr{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+.dlg-title{font-size:1.15rem;font-weight:700;color:var(--heading);text-wrap:balance}
 .field{display:flex;flex-direction:column;gap:.3rem;margin-block-end:.9rem}
 label{font-size:.82rem;font-weight:600;color:var(--muted)}
-input[type=text],input[type=password],input[type=search],select{width:100%;background:var(--card);border:1px solid var(--border);border-radius:8px;color:#fff;padding:.65rem;font:inherit;font-size:max(1rem,1em);min-height:44px}
-input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
-.check-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:10px}
-.check-row input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+input[type=text],input[type=password],input[type=search],select{width:100%;background:var(--card);border:1px solid var(--border);border-radius:10px;color:#fff;padding:.65rem .75rem;font:inherit;font-size:max(1rem,1em);min-block-size:var(--target-size)}
+input[type=range]{width:100%;accent-color:var(--accent);min-block-size:40px}
+.check-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.check-row input[type=checkbox]{width:24px;height:24px;accent-color:var(--accent);flex:none}
 .pass-row{display:flex;gap:8px}.pass-row input{flex:1}
 .dlg-footer{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap}
 .scan-list{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
-.chip{min-height:34px;padding:4px 10px;font-size:.78rem;border-radius:16px}
-.hint{font-size:.8rem;color:var(--muted);margin-bottom:8px;line-height:1.4}
-.info-box{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;font-size:.82rem;margin-bottom:12px;line-height:1.5}
-.pl-row{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 8px;background:var(--card);border:1px solid var(--border);border-radius:8px;margin-bottom:6px}
-#scanner-video{width:100%;border-radius:8px;background:#000;display:none;margin-bottom:10px}
+.chip{min-block-size:var(--target-size);padding:6px 12px;font-size:.82rem;border-radius:18px}
+.hint{font-size:.82rem;color:var(--muted);margin-bottom:8px;line-height:1.45;text-wrap:pretty}
+.info-box{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px;font-size:.84rem;margin-bottom:12px;line-height:1.5}
+.pl-row{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px 10px;background:var(--card);border:1px solid var(--border);border-radius:10px;margin-bottom:6px}
+#scanner-video{width:100%;aspect-ratio:4 / 3;object-fit:cover;border-radius:10px;background:#000;display:none;margin-bottom:10px}
+#toast{position:fixed;left:50%;bottom:calc(4.75rem + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#1f6feb;color:#fff;padding:10px 16px;border-radius:999px;font-size:.86rem;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.45);z-index:100;max-inline-size:90dvw;text-align:center}
+@media (min-width:520px){
+  header{flex-direction:row;align-items:center;justify-content:space-between}
+  .hdr-actions button{flex:none}
+  .conn-actions{display:flex;flex-wrap:wrap}
+  .conn-actions .conn-main{min-block-size:var(--target-size);font-size:.92rem}
+}
+@media (max-width:600px){
+  dialog{width:100%;max-width:100%;margin:auto 0 0;border-radius:18px 18px 0 0;border-bottom:none;max-block-size:88dvh;padding:16px 16px max(1rem,env(safe-area-inset-bottom,0px))}
+  .dlg-footer button{flex:1 1 0}
+}
 </style>
 </head>
 <body>
 <header>
-  <div class="logo-title">PaperCode Companion</div>
-  <div class="hdr-right">
+  <div class="hdr-top">
+    <div class="logo-title">PaperCode</div>
+    <div class="status-pill" id="bleStatus" role="status" aria-live="polite">Disconnected</div>
+  </div>
+  <div class="hdr-actions">
     <button type="button" class="btn-sm" id="installPwaBtn" hidden>Install App</button>
     <button type="button" class="btn-sm" id="openSettingsBtn" disabled>Settings</button>
     <button type="button" class="btn-sm" id="openWifiBtn" disabled>Wi-Fi</button>
-    <div class="status-pill" id="bleStatus" role="status" aria-live="polite">Disconnected</div>
   </div>
 </header>
 
-<div class="container">
+<main class="container">
   <div id="compatWarn" class="banner hint" hidden>
-    Web Bluetooth is unavailable in this browser. On Android/Desktop use <strong>Chrome or Edge</strong> (ensure Location &amp; Nearby Devices permission is enabled on Android); on iOS use <strong>Bluefy</strong>. Desktop Chrome/Edge also supports <strong>Connect USB</strong>.
+    Web Bluetooth is unavailable in this browser. On Android/Desktop use <strong>Chrome or Edge</strong> (enable Location &amp; Nearby Devices on Android); on iOS use <strong>Bluefy</strong>. Desktop Chrome/Edge also supports <strong>Connect USB</strong>.
   </div>
 
-  <div class="banner">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-      <div>
-        <div style="font-weight:700;color:var(--heading);" id="connTitle">Connect PaperCode (BLE or USB)</div>
-        <div class="hint" id="connSub" style="margin:0;">Double-click S3 for BLE, or plug in USB-C for instant USB control.</div>
+  <div class="banner conn-card" id="connCard">
+    <div class="conn-wrap">
+      <div class="conn-meta">
+        <div style="font-weight:700;color:var(--heading);" id="connTitle">Connect PaperCode</div>
+        <div class="hint" id="connSub" style="margin:2px 0 0;">Double-click S3 on device for BLE, or plug in USB-C.</div>
       </div>
-      <div class="action-group">
-        <button type="button" class="btn-accent" id="connectBtn">Connect BLE</button>
+      <div class="conn-actions">
+        <button type="button" class="btn-accent conn-main" id="connectBtn">Connect BLE</button>
         <button type="button" class="btn-sm" id="scanAllBtn">Scan All BLE</button>
         <button type="button" class="btn-sm" id="connectUsbBtn">Connect USB</button>
       </div>
@@ -96,9 +141,9 @@ input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
   </div>
 
   <div class="tabs" role="tablist">
-    <button type="button" class="tab-btn active" data-tab="queue">Queue (<span id="tabQueueCnt">0</span>)</button>
-    <button type="button" class="tab-btn" data-tab="library">Library (<span id="tabLibCnt">0</span>)</button>
-    <button type="button" class="tab-btn" data-tab="playlists">Playlists (<span id="tabPlCnt">0</span>)</button>
+    <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="queue">Queue (<span id="tabQueueCnt">0</span>)</button>
+    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="library">Library (<span id="tabLibCnt">0</span>)</button>
+    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="playlists">Playlists (<span id="tabPlCnt">0</span>)</button>
   </div>
 
   <section id="panel-queue">
@@ -134,15 +179,17 @@ input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
     </div>
     <div id="playlistList" class="card-list"></div>
   </section>
-</div>
+</main>
+
+<div id="toast" role="status" aria-live="polite" hidden></div>
 
 <div class="bottom-bar">
   <button type="button" class="btn-accent" id="saveExitBtn" disabled>Save &amp; Exit Sync</button>
-  <button type="button" id="rebootBtn" style="max-width:110px;" disabled>M5Boot</button>
+  <button type="button" id="rebootBtn" style="flex:0 0 auto;min-inline-size:96px;" disabled>M5Boot</button>
 </div>
 
-<dialog id="itemDialog">
-  <h1 id="itemDlgTitle" class="dlg-title">Add Barcode</h1>
+<dialog id="itemDialog" aria-labelledby="itemDlgTitle">
+  <div class="dlg-hdr"><h1 id="itemDlgTitle" class="dlg-title">Add Barcode</h1><button type="button" class="btn-ghost btn-sm" id="closeItemX" aria-label="Close">✕</button></div>
   <video id="scanner-video" playsinline></video>
   <div id="cameraPrompt" class="hint" hidden>Point camera at barcode, or snap a photo below:</div>
   <div class="action-group" style="margin-bottom:10px;">
@@ -161,8 +208,8 @@ input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
   </form>
 </dialog>
 
-<dialog id="playlistDialog">
-  <h1 id="plDlgTitle" class="dlg-title">Edit Playlist</h1>
+<dialog id="playlistDialog" aria-labelledby="plDlgTitle">
+  <div class="dlg-hdr"><h1 id="plDlgTitle" class="dlg-title">Edit Playlist</h1><button type="button" class="btn-ghost btn-sm" id="closePlX" aria-label="Close">✕</button></div>
   <form id="plForm">
     <div class="field"><label for="plName">Playlist Name *</label><input type="text" id="plName" required></div>
     <div class="section-title" style="margin-bottom:6px;">Items in Playlist (Ordered)</div>
@@ -173,8 +220,8 @@ input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
   </form>
 </dialog>
 
-<dialog id="settingsDialog">
-  <h1 class="dlg-title">Device Settings</h1>
+<dialog id="settingsDialog" aria-labelledby="settingsDlgTitle">
+  <div class="dlg-hdr"><h1 id="settingsDlgTitle" class="dlg-title">Device Settings</h1><button type="button" class="btn-ghost btn-sm" id="closeSettingsX" aria-label="Close">✕</button></div>
   <div class="info-box" id="deviceInfoBox">Loading device info...</div>
   <label class="check-row"><span>Auto-Sleep after 3 min inactivity</span><input type="checkbox" id="sleepEnToggle"></label>
   <label class="check-row"><span>Wake &amp; Advance on S3 Button (Light Sleep)</span><input type="checkbox" id="s3WakeToggle"></label>
@@ -201,8 +248,8 @@ input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
   <div class="dlg-footer"><button type="button" id="closeSettingsBtn">Done</button></div>
 </dialog>
 
-<dialog id="wifiDialog">
-  <h1 class="dlg-title">Configure PaperCode Wi-Fi</h1>
+<dialog id="wifiDialog" aria-labelledby="wifiDlgTitle">
+  <div class="dlg-hdr"><h1 id="wifiDlgTitle" class="dlg-title">Configure PaperCode Wi-Fi</h1><button type="button" class="btn-ghost btn-sm" id="closeWifiX" aria-label="Close">✕</button></div>
   <p class="hint" id="wifiStatusText">Loading saved Wi-Fi...</p>
   <div class="info-box" id="portalBox" hidden>
     <div id="portalStatusTxt" style="margin-bottom:8px;"></div>
@@ -238,18 +285,24 @@ if(!('bluetooth' in navigator)){document.getElementById('compatWarn').hidden=fal
 if(!('serial' in navigator)){document.getElementById('connectUsbBtn').hidden=true;}
 itemDlg.addEventListener('close',()=>stopCamera());
 
+let toastTimer=null;
+function showToast(msg){const el=document.getElementById('toast');el.textContent=msg;el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{el.hidden=true;},2400);}
 function logConn(msg){const el=document.getElementById('connLog');el.hidden=!msg;el.textContent=msg||'';}
 function esc(t){return t?String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'):''}
 function setConnectedUi(ok,meta=''){
   for(const id of ['openAddBtn','scanCardBtn','clearQueueBtn','exportBtn','importBtn','libAddBtn','libScanBtn','newPlBtn','saveExitBtn','rebootBtn','openWifiBtn','openSettingsBtn']){
     document.getElementById(id).disabled=!ok;
   }
-  document.getElementById('connectBtn').textContent=(ok&&transport==='ble')?'Disconnect BLE':'Connect BLE';
+  document.getElementById('connectBtn').textContent=(ok&&transport==='ble')?'Disconnect':'Connect BLE';
   document.getElementById('connectUsbBtn').textContent=(ok&&transport==='usb')?'Disconnect USB':'Connect USB';
+  document.getElementById('connectUsbBtn').hidden=(ok&&transport==='ble')||!('serial' in navigator);
   document.getElementById('scanAllBtn').hidden=ok;
-  document.getElementById('bleStatus').textContent=ok?(meta||(transport.toUpperCase()+' Connected')):'Disconnected';
-  document.getElementById('connTitle').textContent=ok?('Connected: '+(state.deviceName||'PaperCode')):'Connect PaperCode (BLE or USB)';
-  document.getElementById('connSub').textContent=ok&&state.mac?(transport.toUpperCase()+' | MAC: '+state.mac):'Double-click S3 for BLE, or plug in USB-C for instant USB control.';
+  document.getElementById('connCard').classList.toggle('connected',ok);
+  const pill=document.getElementById('bleStatus');
+  pill.classList.toggle('connected',ok);
+  pill.textContent=ok?(meta||(transport.toUpperCase()+' Connected')):'Disconnected';
+  document.getElementById('connTitle').textContent=ok?(state.deviceName||'PaperCode'):'Connect PaperCode';
+  document.getElementById('connSub').textContent=ok&&state.mac?(transport.toUpperCase()+' | '+state.mac):'Double-click S3 on device for BLE, or plug in USB-C.';
 }
 
 function handleResponseLine(line){
@@ -312,10 +365,10 @@ function cardHtml(item,idx,isQueue){
   const label=item.type==='code128'?'1D Code 128':(item.type==='qr'?'2D QR':'Auto');
   const cls=item.type==='code128'?'badge-code128':(item.type==='qr'?'badge-qr':'');
   const cnt=Number(item.count||0);
-  const cntCtrl=`<div class="cnt-pill"><button type="button" class="btn-sm" data-act="cnt" data-id="${esc(item.id)}" data-val="${Math.max(0,cnt-1)}">-</button><span style="padding:0 6px;font-size:.82rem;">#${cnt}</span><button type="button" class="btn-sm" data-act="cnt" data-id="${esc(item.id)}" data-val="${cnt+1}">+</button></div>`;
+  const cntCtrl=`<div class="cnt-pill"><button type="button" class="btn-sm" aria-label="Decrease counter" data-act="cnt" data-id="${esc(item.id)}" data-val="${Math.max(0,cnt-1)}">-</button><span class="cnt-val">#${cnt}</span><button type="button" class="btn-sm" aria-label="Increase counter" data-act="cnt" data-id="${esc(item.id)}" data-val="${cnt+1}">+</button></div>`;
   const actions=isQueue
-    ?`<div class="action-group"><button type="button" class="btn-sm ${active?'btn-primary':''}" data-act="select" data-idx="${idx}">${active?'On Screen':'Show'}</button><button type="button" class="btn-sm" data-act="edit-lib" data-id="${esc(item.id)}">Edit</button>${cntCtrl}</div><div class="action-group"><button type="button" class="btn-sm" data-act="up" data-idx="${idx}" ${idx===0?'disabled':''}>▲</button><button type="button" class="btn-sm" data-act="down" data-idx="${idx}" ${idx===state.items.length-1?'disabled':''}>▼</button><button type="button" class="btn-sm btn-danger" data-act="qrem" data-idx="${idx}">Remove</button></div>`
-    :`<div class="action-group"><button type="button" class="btn-sm btn-primary" data-act="qadd" data-id="${esc(item.id)}">+ Queue</button><button type="button" class="btn-sm" data-act="edit-lib" data-id="${esc(item.id)}">Edit</button>${cntCtrl}</div><button type="button" class="btn-sm btn-danger" data-act="del-lib" data-id="${esc(item.id)}">Delete</button>`;
+    ?`<div class="card-act-main"><button type="button" class="btn-sm act-primary ${active?'btn-primary':''}" data-act="select" data-idx="${idx}">${active?'On Screen':'Show on E-Ink'}</button>${cntCtrl}</div><div class="card-act-sub"><button type="button" class="btn-sm" data-act="edit-lib" data-id="${esc(item.id)}">Edit</button><button type="button" class="btn-sm" aria-label="Move up" data-act="up" data-idx="${idx}" ${idx===0?'disabled':''}>▲</button><button type="button" class="btn-sm" aria-label="Move down" data-act="down" data-idx="${idx}" ${idx===state.items.length-1?'disabled':''}>▼</button><button type="button" class="btn-sm btn-danger act-del" data-act="qrem" data-idx="${idx}">Remove</button></div>`
+    :`<div class="card-act-main"><button type="button" class="btn-sm btn-primary act-primary" data-act="qadd" data-id="${esc(item.id)}">+ Queue</button>${cntCtrl}</div><div class="card-act-sub"><button type="button" class="btn-sm" data-act="edit-lib" data-id="${esc(item.id)}">Edit</button><button type="button" class="btn-sm btn-danger act-del" data-act="del-lib" data-id="${esc(item.id)}">Delete</button></div>`;
   return `<div class="item-card ${active?'active':''}"><div class="card-top"><div class="card-title">${esc(item.title||'Untitled')}</div><span class="badge ${cls}">${label}</span></div><div class="card-code">${esc(item.code)}</div>${item.notes?`<div class="card-notes">${esc(item.notes)}</div>`:''}<div class="card-actions">${actions}</div></div>`;
 }
 function renderQueue(){
@@ -332,7 +385,7 @@ function renderPlaylists(){
   if(!pls.length){box.innerHTML='<div class="hint" style="text-align:center;padding:30px 10px;">No playlists yet.</div>';return;}
   box.innerHTML=pls.map(pl=>{
     const active=pl.id===state.activePlaylistId,names=(pl.itemIds||[]).map(id=>byId[id]?byId[id].title:'').filter(Boolean);
-    return `<div class="item-card ${active?'active':''}"><div class="card-top"><div class="card-title">${esc(pl.name)}</div><span class="badge">${(pl.itemIds||[]).length} items</span></div><div class="card-notes">${esc(names.join(' • ')||'Empty playlist')}</div><div class="card-actions"><div class="action-group"><button type="button" class="btn-sm ${active?'btn-primary':'btn-accent'}" data-act="pl-load" data-id="${esc(pl.id)}">Load Queue</button><button type="button" class="btn-sm" data-act="pl-append" data-id="${esc(pl.id)}">+ Append</button></div><div class="action-group"><button type="button" class="btn-sm" data-act="pl-edit" data-id="${esc(pl.id)}">Edit</button><button type="button" class="btn-sm btn-danger" data-act="pl-del" data-id="${esc(pl.id)}">✕</button></div></div></div>`;
+    return `<div class="item-card ${active?'active':''}"><div class="card-top"><div class="card-title">${esc(pl.name)}</div><span class="badge">${(pl.itemIds||[]).length} items</span></div><div class="card-notes">${esc(names.join(' • ')||'Empty playlist')}</div><div class="card-actions"><div class="card-act-main"><button type="button" class="btn-sm act-primary ${active?'btn-primary':'btn-accent'}" data-act="pl-load" data-id="${esc(pl.id)}">Load Queue</button><button type="button" class="btn-sm" data-act="pl-append" data-id="${esc(pl.id)}">+ Append</button></div><div class="card-act-sub"><button type="button" class="btn-sm" data-act="pl-edit" data-id="${esc(pl.id)}">Edit</button><button type="button" class="btn-sm btn-danger act-del" aria-label="Delete playlist" data-act="pl-del" data-id="${esc(pl.id)}">✕</button></div></div></div>`;
   }).join('');
 }
 
@@ -411,17 +464,17 @@ document.getElementById('scanAllBtn').addEventListener('click',()=>connectBle(tr
 document.getElementById('connectUsbBtn').addEventListener('click',connectUsb);
 
 document.querySelectorAll('.tab-btn').forEach(btn=>btn.addEventListener('click',()=>{
-  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.toggle('active',b===btn));
+  document.querySelectorAll('.tab-btn').forEach(b=>{const on=b===btn;b.classList.toggle('active',on);b.setAttribute('aria-selected',on?'true':'false');});
   for(const n of ['queue','library','playlists'])document.getElementById('panel-'+n).hidden=(btn.dataset.tab!==n);
 }));
-document.querySelector('.container').addEventListener('click',async e=>{
+document.querySelector('main.container').addEventListener('click',async e=>{
   const btn=e.target.closest('button[data-act]');if(!btn)return;
   const act=btn.dataset.act,idx=Number(btn.dataset.idx),id=btn.dataset.id;
-  if(act==='select'){await sendCmd({cmd:'select',index:idx});state.activeIndex=idx;renderQueue();}
+  if(act==='select'){await sendCmd({cmd:'select',index:idx});state.activeIndex=idx;renderQueue();showToast('Updated device screen');}
   else if(act==='up'){await sendCmd({cmd:'reorder',from:idx,to:idx-1});await loadState();}
   else if(act==='down'){await sendCmd({cmd:'reorder',from:idx,to:idx+1});await loadState();}
-  else if(act==='qrem'){await sendCmd({cmd:'delete',index:idx});await loadState();}
-  else if(act==='qadd'){await sendCmd({cmd:'queue_add',id});await loadState();}
+  else if(act==='qrem'){await sendCmd({cmd:'delete',index:idx});await loadState();showToast('Removed from queue');}
+  else if(act==='qadd'){await sendCmd({cmd:'queue_add',id});await loadState();showToast('Added to queue');}
   else if(act==='cnt'){await sendCmd({cmd:'item_count',id,count:Number(btn.dataset.val)});await loadState();}
   else if(act==='edit-lib'){
     const it=(state.library||[]).find(i=>i.id===id);if(!it)return;
@@ -430,11 +483,11 @@ document.querySelector('.container').addEventListener('click',async e=>{
     document.getElementById('itemType').value=it.type||'auto';document.getElementById('itemNotes').value=it.notes||'';
     document.getElementById('addToQueueWrap').hidden=true;itemDlg.showModal();
   }
-  else if(act==='del-lib'&&confirm('Remove from Library? (Still preserved in any Playlists that use it)')){await sendCmd({cmd:'lib_delete',id});await loadState();}
-  else if(act==='pl-load'){await sendCmd({cmd:'pl_load',id,append:false});await loadState();}
-  else if(act==='pl-append'){await sendCmd({cmd:'pl_load',id,append:true});await loadState();}
+  else if(act==='del-lib'&&confirm('Remove from Library? (Still preserved in any Playlists that use it)')){await sendCmd({cmd:'lib_delete',id});await loadState();showToast('Removed from library');}
+  else if(act==='pl-load'){await sendCmd({cmd:'pl_load',id,append:false});await loadState();showToast('Playlist loaded to queue');}
+  else if(act==='pl-append'){await sendCmd({cmd:'pl_load',id,append:true});await loadState();showToast('Playlist appended');}
   else if(act==='pl-edit'){const pl=(state.playlists||[]).find(p=>p.id===id);if(pl)openPlaylistModal(pl);}
-  else if(act==='pl-del'&&confirm('Delete this playlist?')){await sendCmd({cmd:'pl_delete',id});await loadState();}
+  else if(act==='pl-del'&&confirm('Delete this playlist?')){await sendCmd({cmd:'pl_delete',id});await loadState();showToast('Playlist deleted');}
 });
 document.getElementById('libSearch').addEventListener('input',renderLibrary);
 function openAddModal(appendDef){
@@ -444,6 +497,10 @@ function openAddModal(appendDef){
 document.getElementById('openAddBtn').addEventListener('click',()=>openAddModal(true));
 document.getElementById('libAddBtn').addEventListener('click',()=>openAddModal(false));
 document.getElementById('cancelItemBtn').addEventListener('click',()=>itemDlg.close());
+document.getElementById('closeItemX').addEventListener('click',()=>itemDlg.close());
+document.getElementById('closePlX').addEventListener('click',()=>plDlg.close());
+document.getElementById('closeSettingsX').addEventListener('click',()=>settingsDlg.close());
+document.getElementById('closeWifiX').addEventListener('click',()=>wifiDlg.close());
 document.getElementById('itemForm').addEventListener('submit',async e=>{
   e.preventDefault();const codeEl=document.getElementById('itemCode');if(!codeEl.value.trim()){codeEl.focus();return;}
   const btn=document.getElementById('saveItemBtn');btn.disabled=true;
@@ -461,7 +518,7 @@ function renderPlaylistEditor(){
   const byId=Object.fromEntries((state.library||[]).map(i=>[i.id,i]));
   document.getElementById('plSelectedList').innerHTML=editPlItemIds.length?editPlItemIds.map((id,idx)=>{
     const it=byId[id];if(!it)return '';
-    return `<div class="pl-row"><span>${idx+1}. ${esc(it.title||it.code)}</span><div class="action-group"><button type="button" class="btn-sm" data-plact="up" data-idx="${idx}" ${idx===0?'disabled':''}>▲</button><button type="button" class="btn-sm" data-plact="down" data-idx="${idx}" ${idx===editPlItemIds.length-1?'disabled':''}>▼</button><button type="button" class="btn-sm btn-danger" data-plact="rem" data-idx="${idx}">✕</button></div></div>`;
+    return `<div class="pl-row"><span>${idx+1}. ${esc(it.title||it.code)}</span><div class="action-group"><button type="button" class="btn-sm" aria-label="Move item up" data-plact="up" data-idx="${idx}" ${idx===0?'disabled':''}>▲</button><button type="button" class="btn-sm" aria-label="Move item down" data-plact="down" data-idx="${idx}" ${idx===editPlItemIds.length-1?'disabled':''}>▼</button><button type="button" class="btn-sm btn-danger" aria-label="Remove item" data-plact="rem" data-idx="${idx}">✕</button></div></div>`;
   }).join(''):'<div class="hint">No items yet.</div>';
   document.getElementById('plLibraryPicker').innerHTML=(state.library||[]).filter(it=>it.inLibrary!==false).map(it=>`<button type="button" class="chip" data-plpick="${esc(it.id)}">+ ${esc(it.title||it.code)}</button>`).join('');
 }
@@ -504,27 +561,27 @@ document.getElementById('lightDecBtn').addEventListener('click',()=>setLightPct(
 document.getElementById('lightIncBtn').addEventListener('click',()=>setLightPct(Number(document.getElementById('lightRange').value)+5,true));
 document.getElementById('lightSlotBtns').addEventListener('click',async e=>{const b=e.target.closest('button[data-slot]');if(b)renderSettingsLight(await sendCmd({cmd:'settings_set',lightSlot:Number(b.dataset.slot)}));});
 for(const id of ['preset1Sel','preset2Sel','preset3Sel'])document.getElementById(id).addEventListener('change',savePresetsFromUi);
-document.getElementById('resetCountsBtn').addEventListener('click',async()=>{if(confirm('Reset all barcode counters to 0?')){await sendCmd({cmd:'counts_reset'});await loadState();alert('All counters reset to 0.');}});
-document.getElementById('clearQueueBtn').addEventListener('click',async()=>{if(confirm('Clear active queue?')){await sendCmd({cmd:'queue_clear'});await loadState();}});
+document.getElementById('resetCountsBtn').addEventListener('click',async()=>{if(confirm('Reset all barcode counters to 0?')){await sendCmd({cmd:'counts_reset'});await loadState();showToast('All counters reset to 0');}});
+document.getElementById('clearQueueBtn').addEventListener('click',async()=>{if(confirm('Clear active queue?')){await sendCmd({cmd:'queue_clear'});await loadState();showToast('Queue cleared');}});
 
 async function refreshWifiDialog(){
   const st=await sendCmd({cmd:'wifi_get'});
   const nets=st.savedNetworks||[];
   document.getElementById('wifiStatusText').textContent=(nets.length?`${nets.length} saved Wi-Fi network(s) (mDNS: http://${st.mdns})`:`No saved Wi-Fi (AP: ${st.apSsid})`)+` | Wi-Fi MAC: ${st.mac}`;
-  document.getElementById('savedWifiList').innerHTML=nets.length?nets.map((n,i)=>`<div class="pl-row"><span>${esc(n.ssid)}${i===0?' <span class="badge">Primary</span>':''}</span><button type="button" class="btn-sm btn-danger" data-wrem="${esc(n.ssid)}">✕</button></div>`).join(''):'<div class="hint">No saved networks yet.</div>';
+  document.getElementById('savedWifiList').innerHTML=nets.length?nets.map((n,i)=>`<div class="pl-row"><span>${esc(n.ssid)}${i===0?' <span class="badge">Primary</span>':''}</span><button type="button" class="btn-sm btn-danger" aria-label="Remove ${esc(n.ssid)}" data-wrem="${esc(n.ssid)}">✕</button></div>`).join(''):'<div class="hint">No saved networks yet.</div>';
   if(st.savedSsid&&!document.getElementById('wifiSsid').value)document.getElementById('wifiSsid').value=st.savedSsid;
   document.getElementById('portalBox').hidden=!st.portalDetected;
   if(st.portalDetected){document.getElementById('portalStatusTxt').textContent=st.portalSummary||'Captive portal detected';document.getElementById('portalUrlIn').value=st.portalUrl||'';}
 }
 document.getElementById('openWifiBtn').addEventListener('click',async()=>{wifiDlg.showModal();await refreshWifiDialog();});
-document.getElementById('savedWifiList').addEventListener('click',async e=>{const b=e.target.closest('button[data-wrem]');if(!b)return;await sendCmd({cmd:'wifi_set',removeSsid:b.dataset.wrem});await refreshWifiDialog();});
+document.getElementById('savedWifiList').addEventListener('click',async e=>{const b=e.target.closest('button[data-wrem]');if(!b)return;await sendCmd({cmd:'wifi_set',removeSsid:b.dataset.wrem});await refreshWifiDialog();showToast('Removed Wi-Fi network');});
 document.getElementById('autoAcceptPortalBtn').addEventListener('click',async()=>{const r=await sendCmd({cmd:'wifi_portal_accept'});document.getElementById('portalStatusTxt').textContent=r.message||'Done';});
 document.getElementById('customSubmitPortalBtn').addEventListener('click',async()=>{const r=await sendCmd({cmd:'wifi_portal_submit',url:document.getElementById('portalUrlIn').value.trim(),method:'POST',body:document.getElementById('portalBodyIn').value.trim()});document.getElementById('portalStatusTxt').textContent=r.message||'Done';});
 document.getElementById('cancelWifiBtn').addEventListener('click',()=>wifiDlg.close());
 document.getElementById('togglePassBtn').addEventListener('click',e=>{const p=document.getElementById('wifiPass');p.type=p.type==='password'?'text':'password';e.currentTarget.textContent=p.type==='text'?'Hide':'Show';});
-document.getElementById('wifiForm').addEventListener('submit',async e=>{e.preventDefault();const ssid=document.getElementById('wifiSsid').value.trim();if(!ssid)return;await sendCmd({cmd:'wifi_set',ssid,pass:document.getElementById('wifiPass').value});document.getElementById('wifiPass').value='';await refreshWifiDialog();alert('Saved Wi-Fi network "'+ssid+'".');});
-document.getElementById('forgetWifiBtn').addEventListener('click',async()=>{await sendCmd({cmd:'wifi_set',clear:true});document.getElementById('wifiSsid').value='';await refreshWifiDialog();alert('Cleared all saved Wi-Fi networks.');});
-document.getElementById('saveExitBtn').addEventListener('click',async()=>{if(confirm('Save and exit sync mode?'))await sendCmd({cmd:'save'});});
+document.getElementById('wifiForm').addEventListener('submit',async e=>{e.preventDefault();const ssid=document.getElementById('wifiSsid').value.trim();if(!ssid)return;await sendCmd({cmd:'wifi_set',ssid,pass:document.getElementById('wifiPass').value});document.getElementById('wifiPass').value='';await refreshWifiDialog();showToast('Saved Wi-Fi "'+ssid+'"');});
+document.getElementById('forgetWifiBtn').addEventListener('click',async()=>{await sendCmd({cmd:'wifi_set',clear:true});document.getElementById('wifiSsid').value='';await refreshWifiDialog();showToast('Cleared all saved Wi-Fi');});
+document.getElementById('saveExitBtn').addEventListener('click',async()=>{if(confirm('Save and exit sync mode?')){await sendCmd({cmd:'save'});showToast('Saved & exiting sync');}});
 document.getElementById('rebootBtn').addEventListener('click',async()=>{if(confirm('Reboot to M5Launcher?'))await sendCmd({cmd:'restart'});});
 document.getElementById('exportBtn').addEventListener('click',()=>{const b=new Blob([JSON.stringify({version:2,library:state.library,playlists:state.playlists,queue:state.queue,activePlaylistId:state.activePlaylistId},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='barcodes.json';a.click();});
 document.getElementById('importBtn').addEventListener('click',()=>document.getElementById('importFile').click());
