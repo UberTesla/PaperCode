@@ -21,6 +21,7 @@ public:
     bool begin();
     bool pollTap(int16_t &px, int16_t &py);
     TouchAction mapBarcodeTap(int16_t px, int16_t py) const;
+    TouchAction mapPortalTap(int16_t px, int16_t py) const;
     TouchAction pollAction();
     bool isAvailable() const { return _available; }
 

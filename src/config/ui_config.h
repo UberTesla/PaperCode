@@ -196,6 +196,7 @@ static const int32_t UI_BR_TAB_BOUNDS[] = {0, 185, 375, 575, 775, 960};
 #define TOUCH_TOP_NOW_MIN_X     653
 #define TOUCH_TOP_NOW_MAX_X     728
 #define TOUCH_ZONE_NAV_MIN_Y    468
+#define TOUCH_PORTAL_NAV_MIN_Y  456
 #define TOUCH_ZONE_PREV_MAX_X   305
 #define TOUCH_ZONE_MENU_MAX_X   655
 #define TOUCH_NAV4_PREV_MAX_X   238

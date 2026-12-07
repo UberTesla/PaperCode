@@ -24,7 +24,20 @@ static SyncMode syncMode = SYNC_OFF;
 static ActiveView activeView = VIEW_BARCODE;
 static bool sleepEnabled = true, s3WakeEnabled = false;
 static bool lastWifiClientActive = false, lastUsbActive = false;
+static bool bootWasPressed = false;
+static uint32_t bootLastEdgeMs = 0;
 static PowerStatus lastShownPower = {false, 0.0f, 0, CHARGE_NONE, 0};
+
+static bool pollBootPress() {
+    const bool pressed = (digitalRead(PIN_BTN_BOOT) == LOW);
+    const uint32_t now = millis();
+    if (pressed != bootWasPressed && (now - bootLastEdgeMs) >= BTN_DEBOUNCE_MS) {
+        bootWasPressed = pressed;
+        bootLastEdgeMs = now;
+        return pressed;
+    }
+    return false;
+}
 
 static StatusBarContext buildStatusBarCtx(bool sleeping) {
     return buildStatusBarContext(syncMode, sleepEnabled, sleeping);
@@ -128,6 +141,7 @@ static void performSleep() {
 
     if (s3WakeEnabled) {
         Display.powerSleepLight();
+        delay(80);
         Display.clearExpanderInterrupt();
         Power.enterLightSleepForS3Wake();
         const uint32_t waitStart = millis();
@@ -194,7 +208,7 @@ static void handleTouchInput() {
         return;
     }
 
-    const TouchAction action = Touch.mapBarcodeTap(px, py);
+    const TouchAction action = (activeView == VIEW_PORTAL) ? Touch.mapPortalTap(px, py) : Touch.mapBarcodeTap(px, py);
     if (action == TOUCH_PREV || action == TOUCH_NEXT) {
         if (syncMode != SYNC_OFF) { leavePortalOrExitSync(); return; }
         if (action == TOUCH_PREV) Queue.prev(); else Queue.next();
@@ -230,7 +244,9 @@ static void syncSettingsFromStorage() {
 void setup() {
     Serial.begin(115200);
     delay(300);
-    Power.begin(); Display.begin(); Storage.begin();
+    Power.begin();
+    pinMode(PIN_BTN_BOOT, INPUT_PULLUP);
+    Display.begin(); Storage.begin();
     sleepEnabled = Storage.loadSleepEnabled();
     s3WakeEnabled = Storage.loadS3WakeEnabled();
     uint8_t presets[LIGHT_PRESET_COUNT];
@@ -244,13 +260,18 @@ void setup() {
     } else Power.setFrontlight(savedPwm);
 
     Queue.begin(); Touch.begin();
-    if (Power.wasWokenByButton()) Queue.next();
+    if (Power.wasWokenByButton()) {
+        Queue.next();
+        const uint32_t waitStart = millis();
+        while (digitalRead(PIN_BTN_BOOT) == LOW && (millis() - waitStart) < 1500) delay(10);
+    }
     refreshActiveBarcode();
     lastActivityTime = millis(); lastPowerPollTime = millis();
 }
 
 void loop() {
     handleButtonEvent(S3Button.poll(Display.readExpanderButtonS3()));
+    if (pollBootPress()) handleButtonEvent(BTN_SINGLE_CLICK);
     handleTouchInput();
     UsbBridge.handle();
     if (UsbBridge.shouldPreview()) { UsbBridge.clearPreviewFlag(); refreshActiveBarcode(); }

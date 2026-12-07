@@ -105,6 +105,17 @@ TouchAction TouchManager::mapBarcodeTap(int16_t px, int16_t py) const {
     return action;
 }
 
+TouchAction TouchManager::mapPortalTap(int16_t px, int16_t py) const {
+    TouchAction action = TOUCH_NONE;
+    if (py >= TOUCH_PORTAL_NAV_MIN_Y) {
+        if (px < TOUCH_ZONE_PREV_MAX_X) action = TOUCH_PREV;
+        else if (px <= TOUCH_ZONE_MENU_MAX_X) action = TOUCH_MENU;
+        else action = TOUCH_NEXT;
+    }
+    Serial.printf("[TOUCH] Mapped portal action -> %s\n", actionName(action));
+    return action;
+}
+
 TouchAction TouchManager::pollAction() {
     int16_t px = 0, py = 0;
     if (!pollTap(px, py)) return TOUCH_NONE;

@@ -74,7 +74,7 @@ bool BleManager::start() {
     NimBLEDevice::setMTU(BLE_DEFAULT_MTU);
 
     NimBLEServer *pServer = NimBLEDevice::createServer();
-    pServer->setCallbacks(&s_serverCb);
+    pServer->setCallbacks(&s_serverCb, false);
 
     NimBLEService *pService = pServer->createService(BLE_NUS_SERVICE_UUID);
     s_txChar = pService->createCharacteristic(BLE_NUS_TX_UUID, NIMBLE_PROPERTY::NOTIFY);

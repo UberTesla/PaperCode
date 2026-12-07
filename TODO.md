@@ -27,3 +27,6 @@ least lag selection order for Bluetooth, Offline AP, Networked
 investigate: Auto wake and advance on IO button 
 
 brainstorm: Utilize lora 
+
+reset counters button in settings
+

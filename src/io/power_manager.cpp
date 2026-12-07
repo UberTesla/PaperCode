@@ -4,6 +4,7 @@
 #include <Wire.h>
 #include <esp_sleep.h>
 #include <driver/gpio.h>
+#include <driver/rtc_io.h>
 
 PowerManager Power;
 
@@ -13,6 +14,27 @@ uint8_t snapPct5(int pct, int minVal) {
     const int clamped = constrain(pct, minVal, 100);
     const int snapped = ((clamped + FRONTLIGHT_STEP_PCT / 2) / FRONTLIGHT_STEP_PCT) * FRONTLIGHT_STEP_PCT;
     return static_cast<uint8_t>(constrain(snapped, minVal, 100));
+}
+
+void attachBacklightPwm() {
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
+    ledcAttach(PIN_BL_EN, BL_PWM_FREQ_HZ, BL_PWM_RES_BITS);
+#else
+    ledcSetup(BL_PWM_CHANNEL, BL_PWM_FREQ_HZ, BL_PWM_RES_BITS);
+    ledcAttachPin(PIN_BL_EN, BL_PWM_CHANNEL);
+#endif
+}
+
+void driveBacklightHardOff() {
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
+    ledcWrite(PIN_BL_EN, 0);
+    ledcDetach(PIN_BL_EN);
+#else
+    ledcWrite(BL_PWM_CHANNEL, 0);
+    ledcDetachPin(PIN_BL_EN);
+#endif
+    pinMode(PIN_BL_EN, OUTPUT);
+    digitalWrite(PIN_BL_EN, LOW);
 }
 
 }  // namespace
@@ -34,15 +56,14 @@ uint8_t PowerManager::pwmToPercent(uint8_t pwm) {
 }
 
 bool PowerManager::begin() {
+    rtc_gpio_hold_dis(static_cast<gpio_num_t>(PIN_BL_EN));
+    rtc_gpio_deinit(static_cast<gpio_num_t>(PIN_BL_EN));
+    rtc_gpio_deinit(static_cast<gpio_num_t>(PIN_BTN_BOOT));
+    gpio_hold_dis(static_cast<gpio_num_t>(PIN_BL_EN));
     gpio_hold_dis(static_cast<gpio_num_t>(PIN_TOUCH_RST));
     gpio_deep_sleep_hold_dis();
 
-#if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
-    ledcAttach(PIN_BL_EN, BL_PWM_FREQ_HZ, BL_PWM_RES_BITS);
-#else
-    ledcSetup(BL_PWM_CHANNEL, BL_PWM_FREQ_HZ, BL_PWM_RES_BITS);
-    ledcAttachPin(PIN_BL_EN, BL_PWM_CHANNEL);
-#endif
+    attachBacklightPwm();
     setFrontlight(DEFAULT_FRONTLIGHT);
 
     Serial.println("[POWER] Frontlight initialized OFF (GPIO 11).");
@@ -231,10 +252,26 @@ bool PowerManager::wasWokenByButton() const {
 void PowerManager::enterDeepSleep() {
     Serial.println("[POWER] Entering deep sleep (wake on BOOT GPIO 0)...");
     applyFrontlightRaw(0, 0);
-    Serial.flush();
-    gpio_reset_pin(static_cast<gpio_num_t>(PIN_BTN_BOOT));
+    driveBacklightHardOff();
+
+    rtc_gpio_init(static_cast<gpio_num_t>(PIN_BL_EN));
+    rtc_gpio_set_direction(static_cast<gpio_num_t>(PIN_BL_EN), RTC_GPIO_MODE_OUTPUT_ONLY);
+    rtc_gpio_set_level(static_cast<gpio_num_t>(PIN_BL_EN), 0);
+    rtc_gpio_hold_en(static_cast<gpio_num_t>(PIN_BL_EN));
+    gpio_deep_sleep_hold_en();
+
     pinMode(PIN_BTN_BOOT, INPUT_PULLUP);
+    const uint32_t waitStart = millis();
+    while (digitalRead(PIN_BTN_BOOT) == LOW && (millis() - waitStart) < 1500) delay(10);
+
+    rtc_gpio_init(static_cast<gpio_num_t>(PIN_BTN_BOOT));
+    rtc_gpio_set_direction(static_cast<gpio_num_t>(PIN_BTN_BOOT), RTC_GPIO_MODE_INPUT_ONLY);
+    rtc_gpio_pulldown_dis(static_cast<gpio_num_t>(PIN_BTN_BOOT));
+    rtc_gpio_pullup_en(static_cast<gpio_num_t>(PIN_BTN_BOOT));
+    esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
     esp_sleep_enable_ext0_wakeup(static_cast<gpio_num_t>(PIN_BTN_BOOT), 0);
+
+    Serial.flush();
     esp_deep_sleep_start();
 }
 
@@ -243,19 +280,31 @@ bool PowerManager::enterLightSleepForS3Wake() {
     const uint8_t restorePwm = _frontlight;
     const uint8_t restorePct = _frontlightPct;
     applyFrontlightRaw(0, 0);
-    Serial.flush();
+    driveBacklightHardOff();
 
     pinMode(PIN_PCA9535_INT, INPUT_PULLUP);
     pinMode(PIN_BTN_BOOT, INPUT_PULLUP);
-    gpio_wakeup_enable(static_cast<gpio_num_t>(PIN_PCA9535_INT), GPIO_INTR_LOW_LEVEL);
+    const uint32_t waitStart = millis();
+    while (digitalRead(PIN_BTN_BOOT) == LOW && (millis() - waitStart) < 1500) delay(10);
+
+    const bool s3IntIdleHigh = (digitalRead(PIN_PCA9535_INT) == HIGH);
+    if (s3IntIdleHigh) {
+        gpio_wakeup_enable(static_cast<gpio_num_t>(PIN_PCA9535_INT), GPIO_INTR_LOW_LEVEL);
+    } else {
+        Serial.println("[POWER] Warning: PCA9535 INT is LOW; using BOOT GPIO 0 wake only to prevent rewake.");
+    }
     gpio_wakeup_enable(static_cast<gpio_num_t>(PIN_BTN_BOOT), GPIO_INTR_LOW_LEVEL);
     esp_sleep_enable_gpio_wakeup();
 
+    Serial.flush();
     esp_light_sleep_start();
 
-    gpio_wakeup_disable(static_cast<gpio_num_t>(PIN_PCA9535_INT));
+    if (s3IntIdleHigh) {
+        gpio_wakeup_disable(static_cast<gpio_num_t>(PIN_PCA9535_INT));
+    }
     gpio_wakeup_disable(static_cast<gpio_num_t>(PIN_BTN_BOOT));
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
+    attachBacklightPwm();
     applyFrontlightRaw(restorePwm, restorePct);
     Serial.println("[POWER] Woke from light sleep.");
     return true;
