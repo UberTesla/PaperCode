@@ -79,6 +79,7 @@
 #define DOUBLE_CLICK_MS          400
 #define LOOP_POLL_DELAY_MS       5
 #define REBOOT_NOTICE_MS         800
+#define LAUNCHER_REBOOT_DEEP_SLEEP_US 50000ULL  // 50ms RTC timer wake -> RESET_REASON_CORE_DEEP_SLEEP
 
 // Default Queue Seed Data (used when neither SD nor LittleFS has /barcodes.json)
 struct DefaultBarcodeSeed {

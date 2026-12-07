@@ -1,7 +1,9 @@
 #include "power_manager.h"
+#include "../config/app_config.h"
 #include "../config/hardware_pins.h"
 #include "../config/ui_config.h"
 #include <Wire.h>
+#include <esp_image_format.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
 #include <esp_sleep.h>
@@ -47,6 +49,19 @@ bool containsIgnoreCase(const char *haystack, const char *needle) {
     h.toLowerCase();
     n.toLowerCase();
     return h.indexOf(n) >= 0;
+}
+
+bool hasEspImageMagic(const esp_partition_t *part) {
+    if (!part) return false;
+    uint8_t magic = 0;
+    return esp_partition_read(part, 0, &magic, 1) == ESP_OK && magic == ESP_IMAGE_HEADER_MAGIC;
+}
+
+void rebootViaDeepSleepTimer() {
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+    esp_sleep_enable_timer_wakeup(LAUNCHER_REBOOT_DEEP_SLEEP_US);
+    Serial.flush();
+    esp_deep_sleep_start();
 }
 
 }  // namespace
@@ -324,6 +339,7 @@ bool PowerManager::enterLightSleepForS3Wake() {
 
 void PowerManager::rebootToLauncher() {
     const esp_partition_t *running = esp_ota_get_running_partition();
+    const esp_partition_t *byTest = nullptr;
     const esp_partition_t *byName = nullptr;
     const esp_partition_t *byFactory = nullptr;
     const esp_partition_t *byOta0 = nullptr;
@@ -334,14 +350,18 @@ void PowerManager::rebootToLauncher() {
         const esp_partition_t *part = esp_partition_get(it);
         if (part != nullptr && part != running) {
             esp_app_desc_t desc = {};
-            const bool valid = (esp_ota_get_partition_description(part, &desc) == ESP_OK);
+            const bool descValid = (esp_ota_get_partition_description(part, &desc) == ESP_OK);
+            const bool valid = descValid || (part->subtype == ESP_PARTITION_SUBTYPE_APP_TEST && hasEspImageMagic(part));
             Serial.printf("[POWER] App slot '%s' subtype=0x%02X addr=0x%06X proj='%s'\n",
                           part->label, static_cast<unsigned int>(part->subtype),
                           static_cast<unsigned int>(part->address),
-                          valid ? desc.project_name : "<empty>");
+                          descValid ? desc.project_name : (valid ? "<raw-app>" : "<empty>"));
             if (valid) {
+                if (!byTest && part->subtype == ESP_PARTITION_SUBTYPE_APP_TEST) {
+                    byTest = part;
+                }
                 if (!byName && (containsIgnoreCase(part->label, "launcher") ||
-                                containsIgnoreCase(desc.project_name, "launcher"))) {
+                                (descValid && containsIgnoreCase(desc.project_name, "launcher")))) {
                     byName = part;
                 }
                 if (!byFactory && part->subtype == ESP_PARTITION_SUBTYPE_APP_FACTORY) {
@@ -359,7 +379,17 @@ void PowerManager::rebootToLauncher() {
     }
     esp_partition_iterator_release(it);
 
-    const esp_partition_t *target = byName ? byName : (byFactory ? byFactory : (byOta0 ? byOta0 : byAnyOther));
+    const esp_partition_t *target = byTest ? byTest : (byName ? byName : (byFactory ? byFactory : (byOta0 ? byOta0 : byAnyOther)));
+    if (target != nullptr && target->subtype == ESP_PARTITION_SUBTYPE_APP_TEST) {
+        Serial.printf("[POWER] Rebooting to Launcher test slot '%s' (0x%06X) via deep-sleep timer.\n",
+                      target->label, static_cast<unsigned int>(target->address));
+        applyFrontlightRaw(0, 0);
+        driveBacklightHardOff();
+        rebootViaDeepSleepTimer();
+        esp_restart();
+        return;
+    }
+
     if (target != nullptr) {
         const esp_err_t rc = esp_ota_set_boot_partition(target);
         if (rc == ESP_OK) {
@@ -368,6 +398,13 @@ void PowerManager::rebootToLauncher() {
         } else {
             Serial.printf("[POWER] esp_ota_set_boot_partition('%s') failed: %s\n",
                           target->label, esp_err_to_name(rc));
+        }
+        if (target->subtype == ESP_PARTITION_SUBTYPE_APP_FACTORY) {
+            applyFrontlightRaw(0, 0);
+            driveBacklightHardOff();
+            rebootViaDeepSleepTimer();
+            esp_restart();
+            return;
         }
     } else {
         Serial.println("[POWER] Warning: no alternate valid app partition found; restarting current slot.");
