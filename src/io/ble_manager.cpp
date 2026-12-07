@@ -2,6 +2,9 @@
 #include "device_identity.h"
 #include "../config/app_config.h"
 #include <NimBLEDevice.h>
+#if BLE_USE_STATIC_RANDOM_ADDR
+#include "nimble/nimble/host/include/host/ble_hs_pvcy.h"
+#endif
 
 BleManager BleSync;
 
@@ -65,6 +68,19 @@ bool BleManager::start() {
 
     const String devName = DeviceIdentity::getBleDeviceName();
     NimBLEDevice::init(devName.c_str());
+#if BLE_USE_STATIC_RANDOM_ADDR
+    uint8_t staticAddrLe[6] = {0};
+    DeviceIdentity::getBleStaticAddrLe(staticAddrLe);
+    NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_RANDOM);
+#if MYNEWT_VAL(BLE_HOST_BASED_PRIVACY)
+    ble_hs_pvcy_rpa_config(NIMBLE_HOST_DISABLE_PRIVACY);
+#endif
+    const int addrRc = ble_hs_id_set_rnd(staticAddrLe);
+    if (addrRc != 0) {
+        Serial.printf("[BLE] Warning: ble_hs_id_set_rnd failed (rc=%d), falling back to public addr.\n", addrRc);
+        NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_PUBLIC);
+    }
+#endif
     NimBLEDevice::setDeviceName(devName.c_str());
     NimBLEDevice::setPower(ESP_PWR_LVL_P9);
     NimBLEDevice::setMTU(BLE_DEFAULT_MTU);

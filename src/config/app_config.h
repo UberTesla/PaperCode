@@ -31,7 +31,10 @@
 #define APPEND_MAC_TO_IDENTIFIERS 1
 
 // Bluetooth Low Energy (NimBLE Nordic UART Service)
-#define BLE_DEVICE_NAME          "PaperCode"
+#define BLE_DEVICE_NAME            "PaperCode"
+#define BLE_USE_STATIC_RANDOM_ADDR 1
+#define BLE_STATIC_ADDR_XOR_1      0x50  // 'P'
+#define BLE_STATIC_ADDR_XOR_2      0x43  // 'C'
 #define BLE_NUS_SERVICE_UUID     "6E400001-B5A3-F393-E0A9-E50E24DCCA9E"
 #define BLE_NUS_RX_UUID          "6E400002-B5A3-F393-E0A9-E50E24DCCA9E"
 #define BLE_NUS_TX_UUID          "6E400003-B5A3-F393-E0A9-E50E24DCCA9E"
