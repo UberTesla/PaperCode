@@ -2,7 +2,10 @@
 #include "../config/hardware_pins.h"
 #include "../config/ui_config.h"
 #include <Wire.h>
+#include <esp_ota_ops.h>
+#include <esp_partition.h>
 #include <esp_sleep.h>
+#include <esp_system.h>
 #include <driver/gpio.h>
 #include <driver/rtc_io.h>
 
@@ -35,6 +38,15 @@ void driveBacklightHardOff() {
 #endif
     pinMode(PIN_BL_EN, OUTPUT);
     digitalWrite(PIN_BL_EN, LOW);
+}
+
+bool containsIgnoreCase(const char *haystack, const char *needle) {
+    if (!haystack || !needle) return false;
+    String h(haystack);
+    String n(needle);
+    h.toLowerCase();
+    n.toLowerCase();
+    return h.indexOf(n) >= 0;
 }
 
 }  // namespace
@@ -308,4 +320,60 @@ bool PowerManager::enterLightSleepForS3Wake() {
     applyFrontlightRaw(restorePwm, restorePct);
     Serial.println("[POWER] Woke from light sleep.");
     return true;
+}
+
+void PowerManager::rebootToLauncher() {
+    const esp_partition_t *running = esp_ota_get_running_partition();
+    const esp_partition_t *byName = nullptr;
+    const esp_partition_t *byFactory = nullptr;
+    const esp_partition_t *byOta0 = nullptr;
+    const esp_partition_t *byAnyOther = nullptr;
+
+    esp_partition_iterator_t it = esp_partition_find(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_ANY, nullptr);
+    while (it != nullptr) {
+        const esp_partition_t *part = esp_partition_get(it);
+        if (part != nullptr && part != running) {
+            esp_app_desc_t desc = {};
+            const bool valid = (esp_ota_get_partition_description(part, &desc) == ESP_OK);
+            Serial.printf("[POWER] App slot '%s' subtype=0x%02X addr=0x%06X proj='%s'\n",
+                          part->label, static_cast<unsigned int>(part->subtype),
+                          static_cast<unsigned int>(part->address),
+                          valid ? desc.project_name : "<empty>");
+            if (valid) {
+                if (!byName && (containsIgnoreCase(part->label, "launcher") ||
+                                containsIgnoreCase(desc.project_name, "launcher"))) {
+                    byName = part;
+                }
+                if (!byFactory && part->subtype == ESP_PARTITION_SUBTYPE_APP_FACTORY) {
+                    byFactory = part;
+                }
+                if (!byOta0 && part->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_0) {
+                    byOta0 = part;
+                }
+                if (!byAnyOther) {
+                    byAnyOther = part;
+                }
+            }
+        }
+        it = esp_partition_next(it);
+    }
+    esp_partition_iterator_release(it);
+
+    const esp_partition_t *target = byName ? byName : (byFactory ? byFactory : (byOta0 ? byOta0 : byAnyOther));
+    if (target != nullptr) {
+        const esp_err_t rc = esp_ota_set_boot_partition(target);
+        if (rc == ESP_OK) {
+            Serial.printf("[POWER] Boot partition switched to '%s' (0x%06X).\n",
+                          target->label, static_cast<unsigned int>(target->address));
+        } else {
+            Serial.printf("[POWER] esp_ota_set_boot_partition('%s') failed: %s\n",
+                          target->label, esp_err_to_name(rc));
+        }
+    } else {
+        Serial.println("[POWER] Warning: no alternate valid app partition found; restarting current slot.");
+    }
+
+    applyFrontlightRaw(0, 0);
+    Serial.flush();
+    esp_restart();
 }

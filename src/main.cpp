@@ -132,7 +132,7 @@ static void rebootToLauncher() {
     WebManager.stop(); BleSync.stop();
     Display.showMessage("Rebooting...", "Returning to M5Launcher");
     delay(REBOOT_NOTICE_MS);
-    ESP.restart();
+    Power.rebootToLauncher();
 }
 
 static void performSleep() {

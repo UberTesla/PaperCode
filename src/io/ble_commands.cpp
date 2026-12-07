@@ -44,7 +44,7 @@ void BleManager::processCommand(const String &raw) {
     } else if (lower == "reboot") {
         sendAck("reboot", true);
         delay(400);
-        ESP.restart();
+        Power.rebootToLauncher();
     } else {
         sendAck("unknown", false, "Send JSON or list/next/prev/save/reboot");
     }
@@ -123,7 +123,7 @@ void BleManager::processJsonCommand(const String &jsonStr) {
     } else if (cmd == "restart") {
         sendAck("restart", true);
         delay(400);
-        ESP.restart();
+        Power.rebootToLauncher();
     } else if (!processExtendedJsonCommand(cmd, jsonStr)) {
         sendAck(cmd.c_str(), false, "Unsupported cmd");
     }

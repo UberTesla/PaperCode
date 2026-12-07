@@ -191,5 +191,5 @@ void BarcodeWebServer::handleRestart() {
     touchClientActivity();
     _server.send(200, "application/json", "{\"success\":true,\"message\":\"Rebooting device\"}");
     delay(500);
-    ESP.restart();
+    Power.rebootToLauncher();
 }
