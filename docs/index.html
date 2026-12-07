@@ -13,6 +13,7 @@
 :root{--bg:#0d1117;--surface:#161b22;--card:#21262d;--border:#30363d;--primary:#238636;--accent:#58a6ff;--danger:#da3633;--text:#c9d1d9;--heading:#f0f6fc;--muted:#8b949e;--target-size:38px}
 @media (pointer:coarse){:root{--target-size:44px}}
 *{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,sans-serif}
+[hidden]{display:none !important}
 html{scroll-padding-top:calc(5rem + env(safe-area-inset-top,0px));scroll-padding-bottom:calc(5.25rem + env(safe-area-inset-bottom,0px))}
 body{background:var(--bg);color:var(--text);overflow-wrap:break-word;padding-bottom:calc(5.25rem + env(safe-area-inset-bottom,0px))}
 :where(button,select,input:not([type="checkbox"],[type="radio"]),.check-row){min-block-size:var(--target-size);min-inline-size:var(--target-size);touch-action:manipulation}
@@ -29,11 +30,11 @@ header{background:var(--surface);border-bottom:1px solid var(--border);padding:m
 .container{max-width:660px;margin:0 auto;padding:12px max(12px,env(safe-area-inset-right,0px)) 16px max(12px,env(safe-area-inset-left,0px))}
 .banner{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px}
 .conn-wrap{display:flex;flex-direction:column;gap:10px}
-.conn-meta{min-inline-size:0}
+.conn-meta{flex:1 1 160px;min-inline-size:0}
 .conn-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .conn-actions .conn-main{grid-column:1 / -1;min-block-size:50px;font-size:1rem}
 .conn-card.connected{padding:10px 12px}
-.conn-card.connected .conn-wrap{flex-direction:row;align-items:center;justify-content:space-between;gap:8px}
+.conn-card.connected .conn-wrap{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
 .conn-card.connected .conn-actions{display:flex;flex-wrap:wrap;flex:none}
 .conn-card.connected .conn-main{min-block-size:var(--target-size);font-size:.86rem;padding:6px 12px}
 .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--surface);padding:4px;border-radius:12px;border:1px solid var(--border);margin-bottom:12px}
