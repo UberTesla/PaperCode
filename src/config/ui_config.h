@@ -143,9 +143,11 @@ static const int32_t UI_BR_TAB_BOUNDS[] = {0, 185, 375, 575, 775, 960};
 #define UI_SET_SLEEP_BOX_Y      282
 #define UI_SET_SLEEP_BOX_H      96
 #define UI_SET_AUTO_BTN_X       36
-#define UI_SET_AUTO_BTN_W       434
-#define UI_SET_S3W_BTN_X        486
-#define UI_SET_S3W_BTN_W        438
+#define UI_SET_AUTO_BTN_W       286
+#define UI_SET_S3W_BTN_X        336
+#define UI_SET_S3W_BTN_W        286
+#define UI_SET_RSTCNT_BTN_X     636
+#define UI_SET_RSTCNT_BTN_W     288
 #define UI_SET_SLEEP_BTN_Y      296
 #define UI_SET_SLEEP_BTN_H      68
 

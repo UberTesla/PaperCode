@@ -184,6 +184,13 @@ bool QueueManager::setItemCount(const String &id, int32_t newCount) {
     return save();
 }
 
+bool QueueManager::resetAllCounts() {
+    for (auto &item : _library) {
+        item.count = 0;
+    }
+    return save();
+}
+
 void QueueManager::createDefaultQueue() {
     _library.clear();
     _playlists.clear();

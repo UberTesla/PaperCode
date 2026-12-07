@@ -28,5 +28,3 @@ investigate: Auto wake and advance on IO button
 
 brainstorm: Utilize lora 
 
-reset counters button in settings
-

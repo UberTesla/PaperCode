@@ -105,11 +105,16 @@ void BleManager::processJsonCommand(const String &jsonStr) {
     } else if (cmd == "wifi_get") {
         sendWifiStatusResponse();
     } else if (cmd == "wifi_set") {
+        const bool clear = doc["clear"] | false;
+        String removeSsid = doc["removeSsid"] | "";
         String ssid = doc["ssid"] | "";
         String pass = doc["pass"] | "";
+        removeSsid.trim();
         ssid.trim();
-        if (ssid.length() == 0) Storage.clearWifiCredentials();
-        else Storage.saveWifiCredentials(ssid, pass);
+        if (clear) Storage.clearWifiCredentials();
+        else if (removeSsid.length() > 0) Storage.removeWifiNetwork(removeSsid);
+        else if (ssid.length() == 0) Storage.clearWifiCredentials();
+        else Storage.saveWifiNetwork(ssid, pass);
         sendAck("wifi_set", true);
     } else if (cmd == "save") {
         Queue.save();
@@ -195,15 +200,21 @@ void BleManager::sendQueueResponse(bool includeItems) {
 }
 
 void BleManager::sendWifiStatusResponse() {
-    String ssid, pass;
-    const bool hasSaved = Storage.loadWifiCredentials(ssid, pass);
+    const std::vector<SavedWifiNetwork> saved = Storage.loadSavedWifiNetworks();
     const CaptivePortalStatus &cp = PortalProbe.getStatus();
     JsonDocument doc;
     doc["cmd"] = "wifi_get";
-    doc["savedSsid"] = hasSaved ? ssid : "";
+    doc["savedSsid"] = saved.empty() ? "" : saved[0].ssid;
+    JsonArray netArr = doc["savedNetworks"].to<JsonArray>();
+    for (const auto &net : saved) {
+        JsonObject o = netArr.add<JsonObject>();
+        o["ssid"] = net.ssid;
+        o["hasPass"] = net.pass.length() > 0;
+    }
     doc["mdns"] = String(WIFI_MDNS_HOST) + ".local";
     doc["mac"] = DeviceIdentity::getWifiStaMac();
     doc["apSsid"] = DeviceIdentity::getSoftApSsid();
+    doc["apPass"] = WIFI_AP_PASS;
     doc["portalDetected"] = cp.detected;
     doc["portalUrl"] = cp.portalUrl;
     doc["portalSummary"] = cp.summary;

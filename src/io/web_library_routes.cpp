@@ -10,6 +10,7 @@ void BarcodeWebServer::registerLibraryHandlers() {
     _server.on("/api/library/upsert", HTTP_POST, std::bind(&BarcodeWebServer::handleLibraryUpsert, this));
     _server.on("/api/library/delete", HTTP_POST, std::bind(&BarcodeWebServer::handleLibraryDelete, this));
     _server.on("/api/item/count", HTTP_POST, std::bind(&BarcodeWebServer::handleItemCount, this));
+    _server.on("/api/counts/reset", HTTP_POST, std::bind(&BarcodeWebServer::handleCountsReset, this));
     _server.on("/api/playlists/upsert", HTTP_POST, std::bind(&BarcodeWebServer::handlePlaylistUpsert, this));
     _server.on("/api/playlists/delete", HTTP_POST, std::bind(&BarcodeWebServer::handlePlaylistDelete, this));
     _server.on("/api/playlists/load", HTTP_POST, std::bind(&BarcodeWebServer::handlePlaylistLoad, this));
@@ -95,6 +96,16 @@ void BarcodeWebServer::handleItemCount() {
         _server.send(200, "application/json", "{\"success\":true}");
     } else {
         _server.send(400, "application/json", "{\"error\":\"Update count failed\"}");
+    }
+}
+
+void BarcodeWebServer::handleCountsReset() {
+    touchClientActivity();
+    if (Queue.resetAllCounts()) {
+        _needsPreview = true;
+        _server.send(200, "application/json", "{\"success\":true}");
+    } else {
+        _server.send(500, "application/json", "{\"error\":\"Reset counts failed\"}");
     }
 }
 

@@ -37,6 +37,7 @@ void BarcodeWebServer::stop() {
     _lastClientMs = 0;
     _activeSsid = "";
     _activeIp = "";
+    _targetSsid = "";
 
     Serial.println("[WIFI] Wi-Fi stopped.");
 }
@@ -83,6 +84,7 @@ void BarcodeWebServer::registerHandlers() {
     _server.on("/api/wifi/status", HTTP_GET, std::bind(&BarcodeWebServer::handleWifiStatus, this));
     _server.on("/api/wifi/scan", HTTP_GET, std::bind(&BarcodeWebServer::handleWifiScan, this));
     _server.on("/api/wifi/config", HTTP_POST, std::bind(&BarcodeWebServer::handleWifiConfig, this));
+    _server.on("/api/wifi/ap.mobileconfig", HTTP_GET, std::bind(&BarcodeWebServer::handleWifiApMobileConfig, this));
     _server.on("/api/wifi/portal", HTTP_GET, std::bind(&BarcodeWebServer::handleWifiPortalGet, this));
     _server.on("/api/wifi/portal/accept", HTTP_POST, std::bind(&BarcodeWebServer::handleWifiPortalAccept, this));
     _server.on("/api/wifi/portal/submit", HTTP_POST, std::bind(&BarcodeWebServer::handleWifiPortalSubmit, this));

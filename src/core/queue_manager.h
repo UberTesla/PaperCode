@@ -59,6 +59,7 @@ public:
     // Per-Barcode Counter API
     int32_t adjustCurrentCount(int delta);
     bool setItemCount(const String &id, int32_t newCount);
+    bool resetAllCounts();
 
     // Library API
     const std::vector<BarcodeItem> &getLibrary() const { return _library; }

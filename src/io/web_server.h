@@ -45,6 +45,7 @@ private:
     uint32_t _lastClientMs;
     String _activeSsid;
     String _activeIp;
+    String _targetSsid;
 
     bool startSta(const String &ssid, const String &pass);
     void startSoftAp();
@@ -67,6 +68,7 @@ private:
     void handleWifiStatus();
     void handleWifiScan();
     void handleWifiConfig();
+    void handleWifiApMobileConfig();
     void handleWifiPortalGet();
     void handleWifiPortalAccept();
     void handleWifiPortalSubmit();
@@ -74,6 +76,7 @@ private:
     void handleLibraryUpsert();
     void handleLibraryDelete();
     void handleItemCount();
+    void handleCountsReset();
     void handlePlaylistUpsert();
     void handlePlaylistDelete();
     void handlePlaylistLoad();

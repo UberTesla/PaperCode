@@ -2,6 +2,7 @@
 #include "../config/hardware_pins.h"
 #include "../config/app_config.h"
 #include "../config/ui_config.h"
+#include <ArduinoJson.h>
 #include <FS.h>
 #include <LittleFS.h>
 #include <SD.h>
@@ -90,31 +91,138 @@ void StorageAdapter::saveActiveIndex(int index) {
     prefs.end();
 }
 
-bool StorageAdapter::loadWifiCredentials(String &ssid, String &pass) {
-    prefs.begin(PREFS_NAMESPACE, true);
-    ssid = prefs.isKey(PREFS_KEY_STA_SSID) ? prefs.getString(PREFS_KEY_STA_SSID, "") : "";
-    pass = prefs.isKey(PREFS_KEY_STA_PASS) ? prefs.getString(PREFS_KEY_STA_PASS, "") : "";
+namespace {
+
+void persistWifiList(const std::vector<SavedWifiNetwork> &nets) {
+    JsonDocument doc;
+    JsonArray arr = doc.to<JsonArray>();
+    for (const auto &net : nets) {
+        JsonObject obj = arr.add<JsonObject>();
+        obj["s"] = net.ssid;
+        obj["p"] = net.pass;
+    }
+    String json;
+    serializeJson(doc, json);
+    prefs.begin(PREFS_NAMESPACE, false);
+    prefs.putString(PREFS_KEY_WIFI_LIST, json);
+    if (nets.empty()) {
+        prefs.remove(PREFS_KEY_STA_SSID);
+        prefs.remove(PREFS_KEY_STA_PASS);
+    } else {
+        prefs.putString(PREFS_KEY_STA_SSID, nets[0].ssid);
+        prefs.putString(PREFS_KEY_STA_PASS, nets[0].pass);
+    }
     prefs.end();
-    ssid.trim();
-    return ssid.length() > 0;
+}
+
+}  // namespace
+
+std::vector<SavedWifiNetwork> StorageAdapter::loadSavedWifiNetworks() {
+    std::vector<SavedWifiNetwork> nets;
+    prefs.begin(PREFS_NAMESPACE, true);
+    const String json = prefs.isKey(PREFS_KEY_WIFI_LIST) ? prefs.getString(PREFS_KEY_WIFI_LIST, "") : "";
+    const String legSsid = prefs.isKey(PREFS_KEY_STA_SSID) ? prefs.getString(PREFS_KEY_STA_SSID, "") : "";
+    const String legPass = prefs.isKey(PREFS_KEY_STA_PASS) ? prefs.getString(PREFS_KEY_STA_PASS, "") : "";
+    prefs.end();
+
+    if (json.length() > 0) {
+        JsonDocument doc;
+        if (!deserializeJson(doc, json) && doc.is<JsonArray>()) {
+            for (JsonVariant v : doc.as<JsonArray>()) {
+                String s = v["s"] | "";
+                s.trim();
+                if (s.length() == 0) continue;
+                nets.push_back({s, String(v["p"] | "")});
+                if (nets.size() >= WIFI_MAX_SAVED_NETWORKS) break;
+            }
+        }
+    } else {
+        String cleanLegacy = legSsid;
+        cleanLegacy.trim();
+        if (cleanLegacy.length() > 0) {
+            nets.push_back({cleanLegacy, legPass});
+            persistWifiList(nets);
+        }
+    }
+    return nets;
+}
+
+bool StorageAdapter::hasSavedWifiNetworks() {
+    return !loadSavedWifiNetworks().empty();
+}
+
+bool StorageAdapter::saveWifiNetwork(const String &ssid, const String &pass) {
+    String cleanSsid = ssid;
+    cleanSsid.trim();
+    if (cleanSsid.length() == 0) return false;
+
+    std::vector<SavedWifiNetwork> existing = loadSavedWifiNetworks();
+    std::vector<SavedWifiNetwork> updated;
+    updated.push_back({cleanSsid, pass});
+    for (const auto &net : existing) {
+        if (net.ssid != cleanSsid && updated.size() < WIFI_MAX_SAVED_NETWORKS) {
+            updated.push_back(net);
+        }
+    }
+    persistWifiList(updated);
+    Serial.printf("[STORAGE] Saved Wi-Fi network '%s' (%u total).\n",
+                  cleanSsid.c_str(), static_cast<unsigned int>(updated.size()));
+    return true;
+}
+
+bool StorageAdapter::removeWifiNetwork(const String &ssid) {
+    String cleanSsid = ssid;
+    cleanSsid.trim();
+    if (cleanSsid.length() == 0) return false;
+
+    std::vector<SavedWifiNetwork> nets = loadSavedWifiNetworks();
+    bool removed = false;
+    for (size_t i = nets.size(); i > 0; i--) {
+        if (nets[i - 1].ssid == cleanSsid) {
+            nets.erase(nets.begin() + static_cast<ptrdiff_t>(i - 1));
+            removed = true;
+        }
+    }
+    if (removed) {
+        persistWifiList(nets);
+        Serial.printf("[STORAGE] Removed saved Wi-Fi '%s' (%u remaining).\n",
+                      cleanSsid.c_str(), static_cast<unsigned int>(nets.size()));
+    }
+    return removed;
+}
+
+bool StorageAdapter::findSavedWifiPassword(const String &ssid, String &outPass) {
+    String cleanSsid = ssid;
+    cleanSsid.trim();
+    for (const auto &net : loadSavedWifiNetworks()) {
+        if (net.ssid == cleanSsid) {
+            outPass = net.pass;
+            return true;
+        }
+    }
+    outPass = "";
+    return false;
+}
+
+bool StorageAdapter::loadWifiCredentials(String &ssid, String &pass) {
+    const auto nets = loadSavedWifiNetworks();
+    if (nets.empty()) { ssid = ""; pass = ""; return false; }
+    ssid = nets[0].ssid;
+    pass = nets[0].pass;
+    return true;
 }
 
 void StorageAdapter::saveWifiCredentials(const String &ssid, const String &pass) {
-    String cleanSsid = ssid;
-    cleanSsid.trim();
-    prefs.begin(PREFS_NAMESPACE, false);
-    prefs.putString(PREFS_KEY_STA_SSID, cleanSsid);
-    prefs.putString(PREFS_KEY_STA_PASS, pass);
-    prefs.end();
-    Serial.printf("[STORAGE] Saved Wi-Fi STA credentials for SSID: %s\n", cleanSsid.c_str());
+    saveWifiNetwork(ssid, pass);
 }
 
 void StorageAdapter::clearWifiCredentials() {
     prefs.begin(PREFS_NAMESPACE, false);
     prefs.remove(PREFS_KEY_STA_SSID);
     prefs.remove(PREFS_KEY_STA_PASS);
+    prefs.remove(PREFS_KEY_WIFI_LIST);
     prefs.end();
-    Serial.println("[STORAGE] Cleared saved Wi-Fi STA credentials.");
+    Serial.println("[STORAGE] Cleared all saved Wi-Fi credentials.");
 }
 
 bool StorageAdapter::loadSleepEnabled() {

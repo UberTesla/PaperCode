@@ -27,6 +27,7 @@ struct BrowserViewState {
     BrowserTab tab;
     size_t page;
     int confirmDeleteIdx;
+    bool confirmResetCounters;
     bool sleepEnabled;
     bool s3WakeEnabled;
     uint8_t lightPct;
@@ -47,6 +48,7 @@ private:
     BrowserTab _tab;
     size_t _page;
     int _confirmDeleteIdx;
+    bool _confirmResetCounters;
     String _targetId;
 
     BrowserResult handleQueueTap(int16_t px, int16_t py);

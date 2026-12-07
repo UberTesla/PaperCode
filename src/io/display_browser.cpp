@@ -187,7 +187,9 @@ void drawSettingsTab(FASTEPD *epd, const BrowserViewState &view) {
     drawActionBtn(epd, UI_SET_AUTO_BTN_X, UI_SET_SLEEP_BTN_Y, UI_SET_AUTO_BTN_W, UI_SET_SLEEP_BTN_H,
                   view.sleepEnabled ? "Auto-Sleep 3m: ON" : "Auto-Sleep 3m: OFF", !view.sleepEnabled);
     drawActionBtn(epd, UI_SET_S3W_BTN_X, UI_SET_SLEEP_BTN_Y, UI_SET_S3W_BTN_W, UI_SET_SLEEP_BTN_H,
-                  view.s3WakeEnabled ? "S3 Wake (LightSlp): ON" : "S3 Wake: OFF (DeepSlp)", view.s3WakeEnabled);
+                  view.s3WakeEnabled ? "S3 Wake: ON (Light)" : "S3 Wake: OFF (Deep)", view.s3WakeEnabled);
+    drawActionBtn(epd, UI_SET_RSTCNT_BTN_X, UI_SET_SLEEP_BTN_Y, UI_SET_RSTCNT_BTN_W, UI_SET_SLEEP_BTN_H,
+                  view.confirmResetCounters ? "Sure? Reset All" : "Reset Counters", view.confirmResetCounters);
 
     epd->drawRect(UI_BR_ROW_X, UI_SET_INFO_BOX_Y, UI_BR_ROW_W, UI_SET_INFO_BOX_H, BBEP_BLACK);
     epd->setFont(FONT_12x16);

@@ -45,7 +45,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .bottom-bar{position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-top:1px solid var(--border);padding:10px 14px;display:flex;gap:10px;max-width:660px;margin:0 auto;z-index:50}
 .bottom-bar button{flex:1}
 dialog{margin:auto;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:14px;width:min(94vw,500px);max-height:90vh;overflow-y:auto;padding:18px}
-dialog::backdrop{background:rgba(0,0,0,.75);backdrop-filter:blur(3px)}
+dialog:modal{overscroll-behavior:contain}
+dialog::backdrop{background:rgba(0,0,0,.75);backdrop-filter:blur(3px);overflow:hidden;overscroll-behavior:contain}
 .dlg-title{font-size:1.15rem;font-weight:700;color:var(--heading);margin-bottom:12px}
 .field{display:flex;flex-direction:column;gap:.3rem;margin-block-end:.9rem}
 label{font-size:.82rem;font-weight:600;color:var(--muted)}
@@ -196,6 +197,7 @@ input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
       <div><label for="preset3Sel">High</label><select id="preset3Sel"></select></div>
     </div>
   </div>
+  <div class="field"><button type="button" class="btn-danger" id="resetCountsBtn">Reset All Counters</button></div>
   <div class="dlg-footer"><button type="button" id="closeSettingsBtn">Done</button></div>
 </dialog>
 
@@ -211,10 +213,12 @@ input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
     <div class="field"><label for="portalBodyIn">Form Fields (key=val&amp;...)</label><input type="text" id="portalBodyIn"></div>
     <button type="button" class="btn-sm" id="customSubmitPortalBtn">Submit Portal Form</button>
   </div>
+  <div class="section-title" style="margin-bottom:6px;">Saved Networks</div>
+  <div id="savedWifiList" style="margin-bottom:10px;"></div>
   <form id="wifiForm">
     <div class="field"><label for="wifiSsid">Network SSID *</label><input type="text" id="wifiSsid" required autocorrect="off" autocapitalize="none" spellcheck="false"></div>
     <div class="field"><label for="wifiPass">Password</label><div class="pass-row"><input type="password" id="wifiPass"><button type="button" id="togglePassBtn">Show</button></div></div>
-    <div class="dlg-footer"><button type="button" class="btn-danger btn-sm" id="forgetWifiBtn">Forget (Use AP)</button><button type="button" id="cancelWifiBtn">Cancel</button><button type="submit" class="btn-primary">Save Wi-Fi</button></div>
+    <div class="dlg-footer"><button type="button" class="btn-danger btn-sm" id="forgetWifiBtn">Forget All</button><button type="button" id="cancelWifiBtn">Cancel</button><button type="submit" class="btn-primary">Save Wi-Fi</button></div>
   </form>
 </dialog>
 
@@ -341,8 +345,18 @@ async function connectBle(scanAll){
     device=await navigator.bluetooth.requestDevice(opts);
     device.addEventListener('gattserverdisconnected',()=>{transport='none';rxChar=null;txChar=null;setConnectedUi(false);logConn('BLE disconnected.');});
     logConn('2/4 Connecting GATT server...');
-    const server=await device.gatt.connect();
-    const svc=await server.getPrimaryService(NUS_SVC);
+    let server=await device.gatt.connect(),svc=null;
+    for(let attempt=0;attempt<3;attempt++){
+      try{
+        if(!server.connected)server=await device.gatt.connect();
+        svc=await server.getPrimaryService(NUS_SVC);
+        break;
+      }catch(e){
+        if(attempt===2||e.name!=='NotFoundError')throw e;
+        logConn(`2/4 Retrying GATT service discovery (${attempt+2}/3)...`);
+        await new Promise(r=>setTimeout(r,350));
+      }
+    }
     rxChar=await svc.getCharacteristic(NUS_RX);
     txChar=await svc.getCharacteristic(NUS_TX);
     logConn('3/4 Subscribing notifications...');
@@ -354,9 +368,12 @@ async function connectBle(scanAll){
     await loadState();
     logConn('');
   }catch(err){
-    transport='none';
-    logConn('BLE error ('+err.name+'): '+err.message);
-    if(err.name!=='NotFoundError')alert('BLE connection failed: '+err.message);
+    transport='none';rxChar=null;txChar=null;
+    try{if(device&&device.gatt&&device.gatt.connected)device.gatt.disconnect();}catch(e){}
+    const msg=err&&err.message?err.message:String(err);
+    const cacheHint=(err&&err.name==='NotFoundError'&&msg.includes('No Services matching UUID'))?' — Ensure PaperCode is in BLE Sync mode, then toggle Bluetooth off/on on this device to clear cached GATT services.':'';
+    logConn('BLE error ('+(err.name||'Error')+'): '+msg+cacheHint);
+    if(!err||err.name!=='NotFoundError'||msg.includes('No Services matching UUID'))alert('BLE connection failed: '+msg+cacheHint);
   }
 }
 async function disconnectUsb(){
@@ -487,21 +504,26 @@ document.getElementById('lightDecBtn').addEventListener('click',()=>setLightPct(
 document.getElementById('lightIncBtn').addEventListener('click',()=>setLightPct(Number(document.getElementById('lightRange').value)+5,true));
 document.getElementById('lightSlotBtns').addEventListener('click',async e=>{const b=e.target.closest('button[data-slot]');if(b)renderSettingsLight(await sendCmd({cmd:'settings_set',lightSlot:Number(b.dataset.slot)}));});
 for(const id of ['preset1Sel','preset2Sel','preset3Sel'])document.getElementById(id).addEventListener('change',savePresetsFromUi);
+document.getElementById('resetCountsBtn').addEventListener('click',async()=>{if(confirm('Reset all barcode counters to 0?')){await sendCmd({cmd:'counts_reset'});await loadState();alert('All counters reset to 0.');}});
 document.getElementById('clearQueueBtn').addEventListener('click',async()=>{if(confirm('Clear active queue?')){await sendCmd({cmd:'queue_clear'});await loadState();}});
 
-document.getElementById('openWifiBtn').addEventListener('click',async()=>{
-  wifiDlg.showModal();const st=await sendCmd({cmd:'wifi_get'});
-  document.getElementById('wifiStatusText').textContent=(st.savedSsid?`Saved Wi-Fi: "${st.savedSsid}" (mDNS: http://${st.mdns})`:`No saved Wi-Fi (AP: ${st.apSsid})`)+` | Wi-Fi MAC: ${st.mac}`;
-  document.getElementById('wifiSsid').value=st.savedSsid||'';
+async function refreshWifiDialog(){
+  const st=await sendCmd({cmd:'wifi_get'});
+  const nets=st.savedNetworks||[];
+  document.getElementById('wifiStatusText').textContent=(nets.length?`${nets.length} saved Wi-Fi network(s) (mDNS: http://${st.mdns})`:`No saved Wi-Fi (AP: ${st.apSsid})`)+` | Wi-Fi MAC: ${st.mac}`;
+  document.getElementById('savedWifiList').innerHTML=nets.length?nets.map((n,i)=>`<div class="pl-row"><span>${esc(n.ssid)}${i===0?' <span class="badge">Primary</span>':''}</span><button type="button" class="btn-sm btn-danger" data-wrem="${esc(n.ssid)}">✕</button></div>`).join(''):'<div class="hint">No saved networks yet.</div>';
+  if(st.savedSsid&&!document.getElementById('wifiSsid').value)document.getElementById('wifiSsid').value=st.savedSsid;
   document.getElementById('portalBox').hidden=!st.portalDetected;
   if(st.portalDetected){document.getElementById('portalStatusTxt').textContent=st.portalSummary||'Captive portal detected';document.getElementById('portalUrlIn').value=st.portalUrl||'';}
-});
+}
+document.getElementById('openWifiBtn').addEventListener('click',async()=>{wifiDlg.showModal();await refreshWifiDialog();});
+document.getElementById('savedWifiList').addEventListener('click',async e=>{const b=e.target.closest('button[data-wrem]');if(!b)return;await sendCmd({cmd:'wifi_set',removeSsid:b.dataset.wrem});await refreshWifiDialog();});
 document.getElementById('autoAcceptPortalBtn').addEventListener('click',async()=>{const r=await sendCmd({cmd:'wifi_portal_accept'});document.getElementById('portalStatusTxt').textContent=r.message||'Done';});
 document.getElementById('customSubmitPortalBtn').addEventListener('click',async()=>{const r=await sendCmd({cmd:'wifi_portal_submit',url:document.getElementById('portalUrlIn').value.trim(),method:'POST',body:document.getElementById('portalBodyIn').value.trim()});document.getElementById('portalStatusTxt').textContent=r.message||'Done';});
 document.getElementById('cancelWifiBtn').addEventListener('click',()=>wifiDlg.close());
 document.getElementById('togglePassBtn').addEventListener('click',e=>{const p=document.getElementById('wifiPass');p.type=p.type==='password'?'text':'password';e.currentTarget.textContent=p.type==='text'?'Hide':'Show';});
-document.getElementById('wifiForm').addEventListener('submit',async e=>{e.preventDefault();const ssid=document.getElementById('wifiSsid').value.trim();if(!ssid)return;await sendCmd({cmd:'wifi_set',ssid,pass:document.getElementById('wifiPass').value});wifiDlg.close();alert('Saved Wi-Fi credentials.');});
-document.getElementById('forgetWifiBtn').addEventListener('click',async()=>{await sendCmd({cmd:'wifi_set',ssid:'',pass:''});wifiDlg.close();alert('Cleared saved Wi-Fi.');});
+document.getElementById('wifiForm').addEventListener('submit',async e=>{e.preventDefault();const ssid=document.getElementById('wifiSsid').value.trim();if(!ssid)return;await sendCmd({cmd:'wifi_set',ssid,pass:document.getElementById('wifiPass').value});document.getElementById('wifiPass').value='';await refreshWifiDialog();alert('Saved Wi-Fi network "'+ssid+'".');});
+document.getElementById('forgetWifiBtn').addEventListener('click',async()=>{await sendCmd({cmd:'wifi_set',clear:true});document.getElementById('wifiSsid').value='';await refreshWifiDialog();alert('Cleared all saved Wi-Fi networks.');});
 document.getElementById('saveExitBtn').addEventListener('click',async()=>{if(confirm('Save and exit sync mode?'))await sendCmd({cmd:'save'});});
 document.getElementById('rebootBtn').addEventListener('click',async()=>{if(confirm('Reboot to M5Launcher?'))await sendCmd({cmd:'restart'});});
 document.getElementById('exportBtn').addEventListener('click',()=>{const b=new Blob([JSON.stringify({version:2,library:state.library,playlists:state.playlists,queue:state.queue,activePlaylistId:state.activePlaylistId},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='barcodes.json';a.click();});

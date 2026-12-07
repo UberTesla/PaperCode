@@ -47,7 +47,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .bottom-bar{position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-top:1px solid var(--border);padding:10px 14px;display:flex;gap:10px;max-width:660px;margin:0 auto;z-index:50}
 .bottom-bar button{flex:1}
 dialog{margin:auto;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:14px;width:min(94vw,500px);max-height:90vh;overflow-y:auto;padding:18px}
-dialog::backdrop{background:rgba(0,0,0,.75);backdrop-filter:blur(3px)}
+dialog:modal{overscroll-behavior:contain}
+dialog::backdrop{background:rgba(0,0,0,.75);backdrop-filter:blur(3px);overflow:hidden;overscroll-behavior:contain}
+.btn-link{text-decoration:none;cursor:pointer;border-radius:8px;font-weight:600;min-height:36px;padding:5px 9px;font-size:.8rem;display:inline-flex;align-items:center;justify-content:center;gap:6px;color:#fff;background:var(--primary);border:1px solid transparent}
 .dlg-title{font-size:1.15rem;font-weight:700;color:var(--heading);margin-bottom:12px}
 .field{display:flex;flex-direction:column;gap:.3rem;margin-block-end:.9rem}
 label{font-size:.82rem;font-weight:600;color:var(--muted)}
@@ -77,11 +79,12 @@ input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
 
 <div class="container">
   <div class="banner" id="apBanner" hidden>
-    <div style="font-weight:700;color:var(--heading);margin-bottom:4px;">Offline Hotspot Mode (<span id="apSsidTxt"></span>)</div>
-    <div class="hint" style="margin-bottom:8px;">Password: <code id="apPassTxt">12345678</code>. Connect PaperCode to your router to keep phone internet active, or reconnect your phone after clicking Save &amp; Exit.</div>
+    <div id="apBannerTitle" style="font-weight:700;color:var(--heading);margin-bottom:4px;">Offline Hotspot Mode (<span id="apSsidTxt"></span>)</div>
+    <div class="hint" id="apBannerHint" style="margin-bottom:8px;">Password: <code id="apPassTxt">12345678</code>. Reconnect your phone to PaperCode's AP after saving/exiting, or configure Router Wi-Fi to stay online.</div>
     <div class="action-group">
-      <button type="button" class="btn-sm btn-accent" id="apWifiSetupBtn">Connect Router Wi-Fi</button>
-      <button type="button" class="btn-sm btn-primary" id="apReconnectBtn" hidden>Reconnect Saved Wi-Fi</button>
+      <a id="phoneWifiLink" class="btn-link" href="intent:#Intent;action=android.settings.WIFI_SETTINGS;end">Reconnect Phone to AP</a>
+      <button type="button" class="btn-sm" id="apReloadBtn">Reload Page</button>
+      <button type="button" class="btn-sm btn-accent" id="apWifiSetupBtn">Router Wi-Fi</button>
       <button type="button" class="btn-sm" id="copyApPassBtn">Copy AP Pass</button>
     </div>
   </div>
@@ -200,6 +203,7 @@ input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
       <div><label for="preset3Sel">High</label><select id="preset3Sel"></select></div>
     </div>
   </div>
+  <div class="field"><button type="button" class="btn-danger" id="resetCountsBtn">Reset All Counters</button></div>
   <div class="dlg-footer"><button type="button" id="closeSettingsBtn">Done</button></div>
 </dialog>
 
@@ -216,21 +220,24 @@ input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
     <div class="field"><label for="portalBodyIn">Form Fields (key=val&amp;...)</label><input type="text" id="portalBodyIn"></div>
     <button type="button" class="btn-sm" id="customSubmitPortalBtn">Submit Portal Form</button>
   </div>
+  <div class="section-title" style="margin-bottom:6px;">Saved Networks</div>
+  <div id="savedWifiList" style="margin-bottom:10px;"></div>
   <div style="margin-bottom:10px;"><button type="button" class="btn-sm" id="scanWifiBtn">Scan Nearby Networks</button></div>
   <div id="wifiScanList" class="scan-list"></div>
   <form id="wifiForm">
     <div class="field"><label for="wifiSsid">Network SSID *</label><input type="text" id="wifiSsid" required autocorrect="off" autocapitalize="none" spellcheck="false"></div>
     <div class="field"><label for="wifiPass">Password</label><div class="pass-row"><input type="password" id="wifiPass"><button type="button" id="togglePassBtn">Show</button></div></div>
     <div class="dlg-footer">
-      <button type="button" class="btn-danger btn-sm" id="forgetWifiBtn">Forget (Use AP)</button>
+      <button type="button" class="btn-danger btn-sm" id="forgetWifiBtn">Forget All</button>
       <button type="button" id="cancelWifiBtn">Cancel</button>
+      <button type="button" id="saveOnlyWifiBtn">Save Only</button>
       <button type="submit" class="btn-primary">Save &amp; Connect</button>
     </div>
   </form>
 </dialog>
 
 <script>
-let state={items:[],library:[],playlists:[],queue:[],activeIndex:0,activePlaylistId:'',sleepEnabled:true,s3Wake:false,frontlight:0,lightSlot:0,lightPresets:[25,55,90],deviceName:'PaperCode',mac:'',battery:'',storage:'Flash',wifiMode:'ap',charging:false,hasSavedWifi:false,savedSsid:'',portalDetected:false,portalUrl:''};
+let state={items:[],library:[],playlists:[],queue:[],activeIndex:0,activePlaylistId:'',sleepEnabled:true,s3Wake:false,frontlight:0,lightSlot:0,lightPresets:[25,55,90],deviceName:'PaperCode',apSsid:'PaperCode',apPass:'12345678',mac:'',battery:'',storage:'Flash',wifiMode:'ap',charging:false,hasSavedWifi:false,savedSsid:'',portalDetected:false,portalUrl:''};
 let editLibId='',editPlId='',editPlItemIds=[],videoStream=null;
 const itemDlg=document.getElementById('itemDialog'),plDlg=document.getElementById('playlistDialog'),settingsDlg=document.getElementById('settingsDialog'),wifiDlg=document.getElementById('wifiDialog');
 itemDlg.addEventListener('close',()=>stopCamera());
@@ -243,6 +250,9 @@ async function api(url,body=null){
 async function loadState(){
   try{
     state=Object.assign(state,await api('/api/queue'));
+    const apSsid=state.apSsid||state.deviceName||'PaperCode';
+    const apPass=state.apPass||'12345678';
+    try{localStorage.setItem('pc_ap_ssid',apSsid);localStorage.setItem('pc_ap_pass',apPass);}catch(e){}
     const modeTag=state.wifiMode==='sta'?'LAN':'AP';
     document.getElementById('deviceStatus').textContent=`${modeTag} | ${state.storage} | ${state.battery}${state.charging?' ⚡':''}`;
     const visibleLib=(state.library||[]).filter(i=>i.inLibrary!==false);
@@ -252,13 +262,22 @@ async function loadState(){
     const pl=(state.playlists||[]).find(p=>p.id===state.activePlaylistId);
     document.getElementById('activePlLabel').textContent=pl?`Active Queue (${pl.name})`:'Active Queue';
     document.getElementById('apBanner').hidden=state.wifiMode!=='ap';
-    document.getElementById('apSsidTxt').textContent=state.deviceName||'PaperCode';
-    document.getElementById('apReconnectBtn').hidden=!state.hasSavedWifi;
-    if(state.savedSsid)document.getElementById('apReconnectBtn').textContent='Reconnect "'+state.savedSsid+'"';
+    document.getElementById('apBannerTitle').textContent=`Offline Hotspot Mode (${apSsid})`;
+    document.getElementById('apBannerHint').innerHTML=`Password: <code id="apPassTxt">${esc(apPass)}</code>. Reconnect your phone to PaperCode's AP after saving/exiting, or configure Router Wi-Fi to stay online.`;
+    document.getElementById('apWifiSetupBtn').disabled=false;
     document.getElementById('portalBanner').hidden=!state.portalDetected;
     document.getElementById('portalBannerTxt').textContent=state.portalUrl?('Portal: '+state.portalUrl):'Wi-Fi login/terms required.';
     renderQueue();renderLibrary();renderPlaylists();
-  }catch(e){document.getElementById('deviceStatus').textContent='Offline'}
+  }catch(e){
+    document.getElementById('deviceStatus').textContent='Offline';
+    let apSsid=state.apSsid||'PaperCode',apPass=state.apPass||'12345678';
+    try{apSsid=localStorage.getItem('pc_ap_ssid')||apSsid;apPass=localStorage.getItem('pc_ap_pass')||apPass;}catch(ex){}
+    state.apSsid=apSsid;state.apPass=apPass;
+    document.getElementById('apBanner').hidden=false;
+    document.getElementById('apBannerTitle').textContent=`Disconnected from ${apSsid}`;
+    document.getElementById('apBannerHint').innerHTML=`Switch your phone Wi-Fi back to <strong>${esc(apSsid)}</strong> (pass: <code>${esc(apPass)}</code>), then tap Reload Page.`;
+    document.getElementById('apWifiSetupBtn').disabled=true;
+  }
 }
 function cardHtml(item,idx,isQueue){
   const active=isQueue&&idx===state.activeIndex;
@@ -382,8 +401,66 @@ document.getElementById('lightDecBtn').addEventListener('click',()=>setLightPct(
 document.getElementById('lightIncBtn').addEventListener('click',()=>setLightPct(Number(document.getElementById('lightRange').value)+5,true));
 document.getElementById('lightSlotBtns').addEventListener('click',async e=>{const b=e.target.closest('button[data-slot]');if(b)renderSettingsLight(await api('/api/settings',{lightSlot:Number(b.dataset.slot)}));});
 for(const id of ['preset1Sel','preset2Sel','preset3Sel'])document.getElementById(id).addEventListener('change',savePresetsFromUi);
+document.getElementById('resetCountsBtn').addEventListener('click',async()=>{if(confirm('Reset all barcode counters to 0?')){await api('/api/counts/reset',{});await loadState();alert('All counters reset to 0.');}});
 document.getElementById('clearQueueBtn').addEventListener('click',async()=>{if(confirm('Clear active queue?')){await api('/api/queue/clear',{});await loadState();}});
 
+function xmlEsc(t){return String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function downloadApProfile(ssid,pass){
+  const s=xmlEsc(ssid),p=xmlEsc(pass);
+  const xml=`<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>PayloadContent</key><array><dict><key>AutoJoin</key><true/><key>EncryptionType</key><string>WPA2</string><key>Password</key><string>${p}</string><key>PayloadDisplayName</key><string>${s}</string><key>PayloadIdentifier</key><string>com.papercode.wifi</string><key>PayloadType</key><string>com.apple.wifi.managed</string><key>PayloadUUID</key><string>8D2A1F00-4E31-4B10-9F00-000000000001</string><key>PayloadVersion</key><integer>1</integer><key>ProxyType</key><string>None</string><key>SSID_STR</key><string>${s}</string></dict></array><key>PayloadDisplayName</key><string>PaperCode (${s})</string><key>PayloadIdentifier</key><string>com.papercode.profile</string><key>PayloadType</key><string>Configuration</string><key>PayloadUUID</key><string>8D2A1F00-4E31-4B10-9F01-000000000002</string><key>PayloadVersion</key><integer>1</integer></dict></plist>`;
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([xml],{type:'application/x-apple-aspen-config'}));
+  a.download='papercode-wifi.mobileconfig';
+  a.click();
+}
+function renderSavedNetworks(st){
+  const box=document.getElementById('savedWifiList'),nets=st.savedNetworks||[];
+  if(!nets.length){box.innerHTML='<div class="hint">No saved router networks yet.</div>';return;}
+  box.innerHTML=nets.map((n,i)=>{
+    const active=st.mode==='sta'&&st.ssid===n.ssid;
+    return `<div class="pl-row"><span>${esc(n.ssid)}${active?' <span class="badge">Active</span>':(i===0?' <span class="badge">Primary</span>':'')}</span><div class="action-group"><button type="button" class="btn-sm btn-primary" data-wact="connect" data-ssid="${esc(n.ssid)}">Connect</button><button type="button" class="btn-sm btn-danger" data-wact="remove" data-ssid="${esc(n.ssid)}">✕</button></div></div>`;
+  }).join('');
+}
+async function refreshWifiDialog(){
+  const st=await api('/api/wifi/status');
+  document.getElementById('wifiStatusText').textContent=st.mode==='sta'?`Connected to "${st.ssid}" (${st.ip} / http://${st.mdns}) | MAC: ${st.mac}`:`Offline AP "${st.apSsid}" (${st.ip}) | MAC: ${st.mac} | Saved: ${(st.savedNetworks||[]).length}`;
+  renderSavedNetworks(st);
+  if(st.savedSsid&&!document.getElementById('wifiSsid').value)document.getElementById('wifiSsid').value=st.savedSsid;
+  if(st.mode==='sta')await refreshPortalBox();else document.getElementById('portalBox').hidden=true;
+}
+async function openWifiDialog(){
+  document.getElementById('wifiScanList').innerHTML='';wifiDlg.showModal();
+  try{await refreshWifiDialog();}catch(e){document.getElementById('wifiStatusText').textContent='Could not load Wi-Fi status.';}
+}
+document.getElementById('openWifiBtn').addEventListener('click',openWifiDialog);
+document.getElementById('apWifiSetupBtn').addEventListener('click',openWifiDialog);
+document.getElementById('bannerPortalOpenBtn').addEventListener('click',openWifiDialog);
+document.getElementById('apReloadBtn').addEventListener('click',loadState);
+document.getElementById('phoneWifiLink').addEventListener('click',e=>{
+  const apSsid=state.apSsid||state.deviceName||'PaperCode',apPass=state.apPass||'12345678';
+  if(navigator.clipboard)navigator.clipboard.writeText(apPass).catch(()=>{});
+  const ua=navigator.userAgent||'';
+  if(/iPad|iPhone|iPod/.test(ua)){
+    e.preventDefault();
+    if(document.getElementById('deviceStatus').textContent!=='Offline')window.location.href='/api/wifi/ap.mobileconfig';
+    else downloadApProfile(apSsid,apPass);
+  }else if(!/Android/i.test(ua)){
+    e.preventDefault();
+    alert(`Join Wi-Fi "${apSsid}" (password "${apPass}" copied), then tap Reload Page.`);
+  }
+});
+document.getElementById('copyApPassBtn').addEventListener('click',()=>{const p=state.apPass||'12345678';navigator.clipboard&&navigator.clipboard.writeText(p);});
+document.getElementById('savedWifiList').addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-wact]');if(!b)return;
+  const ssid=b.dataset.ssid,act=b.dataset.wact;
+  if(act==='connect'){await api('/api/wifi/config',{connectSsid:ssid});wifiDlg.close();alert('Connecting PaperCode to "'+ssid+'".');}
+  else if(act==='remove'){await api('/api/wifi/config',{removeSsid:ssid});await refreshWifiDialog();await loadState();}
+});
+document.getElementById('saveOnlyWifiBtn').addEventListener('click',async()=>{
+  const ssid=document.getElementById('wifiSsid').value.trim();if(!ssid){document.getElementById('wifiSsid').focus();return;}
+  await api('/api/wifi/config',{ssid,pass:document.getElementById('wifiPass').value,saveOnly:true});
+  document.getElementById('wifiPass').value='';await refreshWifiDialog();await loadState();
+});
 async function refreshPortalBox(){
   try{
     const p=await api('/api/wifi/portal');
@@ -393,20 +470,6 @@ async function refreshPortalBox(){
     if(p.formFields)document.getElementById('portalBodyIn').value=p.formFields;
   }catch(e){}
 }
-async function openWifiDialog(){
-  document.getElementById('wifiScanList').innerHTML='';wifiDlg.showModal();
-  try{
-    const st=await api('/api/wifi/status');
-    document.getElementById('wifiStatusText').textContent=st.mode==='sta'?`Connected to "${st.ssid}" (${st.ip} / http://${st.mdns}) | MAC: ${st.mac}`:`Offline AP "${st.apSsid}" (${st.ip}) | MAC: ${st.mac} | Saved: ${st.savedSsid||'None'}`;
-    if(st.savedSsid)document.getElementById('wifiSsid').value=st.savedSsid;
-    if(st.mode==='sta')await refreshPortalBox();else document.getElementById('portalBox').hidden=true;
-  }catch(e){document.getElementById('wifiStatusText').textContent='Could not load Wi-Fi status.';}
-}
-document.getElementById('openWifiBtn').addEventListener('click',openWifiDialog);
-document.getElementById('apWifiSetupBtn').addEventListener('click',openWifiDialog);
-document.getElementById('bannerPortalOpenBtn').addEventListener('click',openWifiDialog);
-document.getElementById('apReconnectBtn').addEventListener('click',async()=>{await api('/api/wifi/config',{reconnect:true});alert('Reconnecting to saved Wi-Fi...');});
-document.getElementById('copyApPassBtn').addEventListener('click',()=>navigator.clipboard&&navigator.clipboard.writeText('12345678'));
 document.getElementById('bannerPortalAcceptBtn').addEventListener('click',async()=>{const r=await api('/api/wifi/portal/accept',{});alert(r.message||'Done');await loadState();});
 document.getElementById('checkPortalBtn').addEventListener('click',refreshPortalBox);
 document.getElementById('autoAcceptPortalBtn').addEventListener('click',async()=>{const r=await api('/api/wifi/portal/accept',{});document.getElementById('portalStatusTxt').textContent=r.message||'Done';await loadState();});

@@ -10,12 +10,7 @@ static NimBLECharacteristic *s_txChar = nullptr;
 
 class BleServerCallbacks : public NimBLEServerCallbacks {
     void onConnect(NimBLEServer *pServer, ble_gap_conn_desc *desc) override {
-        if (desc) {
-            BleSync.setPeerMtu(pServer->getPeerMTU(desc->conn_handle));
-            pServer->updateConnParams(desc->conn_handle, BLE_CONN_MIN_INTERVAL, BLE_CONN_MAX_INTERVAL, 0, 400);
-        } else {
-            BleSync.setPeerMtu(BLE_ATT_DEFAULT_MTU);
-        }
+        BleSync.setPeerMtu(desc ? pServer->getPeerMTU(desc->conn_handle) : BLE_ATT_DEFAULT_MTU);
         BleSync.setConnectedState(true);
     }
     void onDisconnect(NimBLEServer *pServer) override {
@@ -70,6 +65,7 @@ bool BleManager::start() {
 
     const String devName = DeviceIdentity::getBleDeviceName();
     NimBLEDevice::init(devName.c_str());
+    NimBLEDevice::setDeviceName(devName.c_str());
     NimBLEDevice::setPower(ESP_PWR_LVL_P9);
     NimBLEDevice::setMTU(BLE_DEFAULT_MTU);
 
@@ -83,29 +79,20 @@ bool BleManager::start() {
     );
     pRx->setCallbacks(&s_rxCb);
     pService->start();
-
-    // Primary ADV (31B max): Flags (3B) + 128-bit NUS UUID (18B) + Short Name "PaperCod" (10B) = 31B
-    NimBLEAdvertisementData advData;
-    advData.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
-    advData.setCompleteServices(NimBLEUUID(BLE_NUS_SERVICE_UUID));
-    advData.setShortName("PaperCod");
-
-    // Scan Response (<= 31B): Complete Name "PaperCode-XXXX" (16B) + Preferred Conn Params (6B) = 22B
-    NimBLEAdvertisementData scanData;
-    scanData.setName(devName.c_str());
-    scanData.setPreferredParams(BLE_CONN_MIN_INTERVAL, BLE_CONN_MAX_INTERVAL);
+    pServer->start();
 
     NimBLEAdvertising *pAdv = NimBLEDevice::getAdvertising();
-    pAdv->setAdvertisementData(advData);
-    pAdv->setScanResponseData(scanData);
+    pAdv->reset();
+    pAdv->addServiceUUID(BLE_NUS_SERVICE_UUID);
+    pAdv->setScanResponse(true);
     pAdv->setAdvertisementType(BLE_GAP_CONN_MODE_UND);
     pAdv->setMinInterval(BLE_ADV_MIN_INTERVAL);
     pAdv->setMaxInterval(BLE_ADV_MAX_INTERVAL);
     pAdv->start();
 
     _running = true;
-    Serial.printf("[BLE] NimBLE NUS advertising as '%s' (MAC %s)\n",
-                  devName.c_str(), DeviceIdentity::getBleMac().c_str());
+    Serial.printf("[BLE] NimBLE NUS advertising as '%s' (MAC %s, svc handle 0x%04X)\n",
+                  devName.c_str(), DeviceIdentity::getBleMac().c_str(), pService->getHandle());
     return true;
 }
 

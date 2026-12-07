@@ -6,12 +6,13 @@
 BrowserController Browser;
 
 BrowserController::BrowserController()
-    : _tab(TAB_LIBRARY), _page(0), _confirmDeleteIdx(-1) {}
+    : _tab(TAB_LIBRARY), _page(0), _confirmDeleteIdx(-1), _confirmResetCounters(false) {}
 
 void BrowserController::open(BrowserTab tab) {
     _tab = tab;
     _page = 0;
     _confirmDeleteIdx = -1;
+    _confirmResetCounters = false;
     _targetId = "";
 }
 
@@ -20,6 +21,7 @@ BrowserViewState BrowserController::buildViewState(bool sleepEnabled, bool s3Wak
     view.tab = _tab;
     view.page = _page;
     view.confirmDeleteIdx = _confirmDeleteIdx;
+    view.confirmResetCounters = _confirmResetCounters;
     view.sleepEnabled = sleepEnabled;
     view.s3WakeEnabled = s3WakeEnabled;
     view.lightPct = Power.getFrontlightPercent();
@@ -45,6 +47,7 @@ void BrowserController::handleFooterPaging(int16_t px, size_t totalItems) {
 BrowserResult BrowserController::handleTap(int16_t px, int16_t py, bool &sleepEnabled, bool &s3WakeEnabled) {
     if (py <= UI_BR_TAB_H) {
         _confirmDeleteIdx = -1;
+        _confirmResetCounters = false;
         for (int i = 0; i < UI_BR_TAB_COUNT; i++) {
             if (px >= UI_BR_TAB_BOUNDS[i] && px < UI_BR_TAB_BOUNDS[i + 1]) {
                 if (i == 4) return BR_CLOSE_SHOW_BARCODE;
@@ -193,6 +196,7 @@ BrowserResult BrowserController::handlePlaylistTap(int16_t px, int16_t py) {
 
 BrowserResult BrowserController::handleSettingsTap(int16_t px, int16_t py, bool &sleepEnabled, bool &s3WakeEnabled) {
     if (py >= TOUCH_ZONE_NAV_MIN_Y) {
+        _confirmResetCounters = false;
         if (px < UI_SET_FOOT_AP_X) return BR_ENTER_BLE;
         if (px < UI_SET_FOOT_LAN_X) return BR_ENTER_AP;
         if (px < UI_SET_FOOT_REBOOT_X) return BR_ENTER_LAN;
@@ -208,6 +212,7 @@ BrowserResult BrowserController::handleSettingsTap(int16_t px, int16_t py, bool 
     };
 
     if (py >= (UI_SET_SLOT_Y - 6) && py <= (UI_SET_SLOT_Y + UI_SET_SLOT_H + 6)) {
+        _confirmResetCounters = false;
         if (px >= UI_SET_SLOT0_X && px <= UI_SET_SLOT0_X + UI_SET_SLOT0_W) Power.selectLightSlot(0);
         else if (px >= UI_SET_SLOT1_X && px <= UI_SET_SLOT1_X + UI_SET_SLOT1_W) Power.selectLightSlot(1);
         else if (px >= UI_SET_SLOT2_X && px <= UI_SET_SLOT2_X + UI_SET_SLOT2_W) Power.selectLightSlot(2);
@@ -218,6 +223,7 @@ BrowserResult BrowserController::handleSettingsTap(int16_t px, int16_t py, bool 
 
     if (py >= (UI_SET_BAR_Y - 12) && py <= (UI_SET_BAR_Y + UI_SET_BAR_H + 12) &&
         px >= (UI_SET_BAR_X - 10) && px <= (UI_SET_BAR_X + UI_SET_BAR_W + 10)) {
+        _confirmResetCounters = false;
         const int segW = UI_SET_BAR_W / UI_SET_BAR_STEPS;
         const int step = constrain((px - UI_SET_BAR_X + segW / 2) / segW, 0, UI_SET_BAR_STEPS);
         const uint8_t pct = static_cast<uint8_t>(step * FRONTLIGHT_STEP_PCT);
@@ -232,6 +238,7 @@ BrowserResult BrowserController::handleSettingsTap(int16_t px, int16_t py, bool 
     }
 
     if (py >= (UI_SET_STEP_BTN_Y - 6) && py <= (UI_SET_STEP_BTN_Y + UI_SET_STEP_BTN_H + 6)) {
+        _confirmResetCounters = false;
         const uint8_t curSlot = Power.getActiveLightSlot();
         if (px >= UI_SET_BTN_DEC_X && px <= UI_SET_BTN_DEC_X + UI_SET_BTN_DEC_W) {
             if (curSlot > 0) {
@@ -252,13 +259,22 @@ BrowserResult BrowserController::handleSettingsTap(int16_t px, int16_t py, bool 
     }
 
     if (py >= UI_SET_SLEEP_BOX_Y && py <= UI_SET_SLEEP_BOX_Y + UI_SET_SLEEP_BOX_H) {
-        if (px < DISPLAY_WIDTH / 2) {
+        if (px < UI_SET_S3W_BTN_X) {
+            _confirmResetCounters = false;
             sleepEnabled = !sleepEnabled;
             Storage.saveSleepEnabled(sleepEnabled);
-        } else {
+        } else if (px < UI_SET_RSTCNT_BTN_X) {
+            _confirmResetCounters = false;
             s3WakeEnabled = !s3WakeEnabled;
             Storage.saveS3WakeEnabled(s3WakeEnabled);
+        } else if (_confirmResetCounters) {
+            Queue.resetAllCounts();
+            _confirmResetCounters = false;
+        } else {
+            _confirmResetCounters = true;
         }
+    } else {
+        _confirmResetCounters = false;
     }
     return BR_STAY;
 }

@@ -1,6 +1,12 @@
 #pragma once
 
 #include <Arduino.h>
+#include <vector>
+
+struct SavedWifiNetwork {
+    String ssid;
+    String pass;
+};
 
 class StorageAdapter {
 public:
@@ -16,6 +22,12 @@ public:
     bool loadWifiCredentials(String &ssid, String &pass);
     void saveWifiCredentials(const String &ssid, const String &pass);
     void clearWifiCredentials();
+
+    std::vector<SavedWifiNetwork> loadSavedWifiNetworks();
+    bool hasSavedWifiNetworks();
+    bool saveWifiNetwork(const String &ssid, const String &pass);
+    bool removeWifiNetwork(const String &ssid);
+    bool findSavedWifiPassword(const String &ssid, String &outPass);
 
     bool loadSleepEnabled();
     void saveSleepEnabled(bool enabled);

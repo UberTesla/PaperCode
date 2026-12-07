@@ -49,6 +49,13 @@ bool BleManager::processExtendedJsonCommand(const String &cmd, const String &jso
         return true;
     }
 
+    if (cmd == "counts_reset") {
+        bool ok = Queue.resetAllCounts();
+        if (ok) _needsPreview = true;
+        sendAck("counts_reset", ok);
+        return true;
+    }
+
     if (cmd == "pl_upsert") {
         BarcodePlaylist pl;
         pl.id = doc["id"] | "";

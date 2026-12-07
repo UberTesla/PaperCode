@@ -72,9 +72,11 @@ void BarcodeWebServer::handleQueue() {
     for (size_t i = 0; i < LIGHT_PRESET_COUNT; i++) {
         lpArr.add(Power.getLightPreset(i));
     }
-    String savedSsid, savedPass;
-    doc["hasSavedWifi"] = Storage.loadWifiCredentials(savedSsid, savedPass);
-    doc["savedSsid"] = savedSsid;
+    const auto savedNets = Storage.loadSavedWifiNetworks();
+    doc["hasSavedWifi"] = !savedNets.empty();
+    doc["savedSsid"] = savedNets.empty() ? "" : savedNets[0].ssid;
+    doc["apSsid"] = DeviceIdentity::getSoftApSsid();
+    doc["apPass"] = WIFI_AP_PASS;
     const CaptivePortalStatus &cp = PortalProbe.getStatus();
     doc["portalDetected"] = cp.detected;
     if (cp.detected) doc["portalUrl"] = cp.portalUrl;

@@ -70,9 +70,8 @@ static void showActiveWifiPortal() {
         Display.showWifiLanPortal(WebManager.getConnectedSsid(), WebManager.getIpAddress(),
                                   WIFI_MDNS_HOST, DeviceIdentity::getWifiStaMac(), PortalProbe.getStatus().portalUrl);
     } else {
-        String s, p;
         Display.showWifiPortal(DeviceIdentity::getSoftApSsid(), WIFI_AP_PASS, WebManager.getIpAddress(),
-                               DeviceIdentity::getWifiApMac(), WebManager.getApClientCount(), Storage.loadWifiCredentials(s, p));
+                               DeviceIdentity::getWifiApMac(), WebManager.getApClientCount(), Storage.hasSavedWifiNetworks());
     }
 }
 
@@ -97,8 +96,11 @@ static void enterWifiApMode() {
 
 static void enterWifiLanMode() {
     BleSync.stop();
-    String savedSsid, savedPass;
-    if (Storage.loadWifiCredentials(savedSsid, savedPass)) Display.showMessage("Connecting Wi-Fi...", savedSsid);
+    const auto nets = Storage.loadSavedWifiNetworks();
+    if (!nets.empty()) {
+        Display.showMessage("Connecting Wi-Fi...",
+                            nets.size() > 1 ? ("Scanning " + String(nets.size()) + " saved") : nets[0].ssid);
+    }
     const bool sta = WebManager.startStaOrFallback();
     syncMode = sta ? SYNC_WIFI_STA : SYNC_WIFI_AP;
     showActiveWifiPortal();
@@ -122,8 +124,7 @@ static void leavePortalOrExitSync() {
 static void cycleSyncMode() {
     if (syncMode == SYNC_OFF || syncMode == SYNC_WIFI_STA) { enterBleMode(); return; }
     if (syncMode == SYNC_BLE) { enterWifiApMode(); return; }
-    String s, p;
-    if (Storage.loadWifiCredentials(s, p)) enterWifiLanMode();
+    if (Storage.hasSavedWifiNetworks()) enterWifiLanMode();
     else enterBleMode();
 }
 
@@ -145,9 +146,14 @@ static void performSleep() {
         Display.clearExpanderInterrupt();
         Power.enterLightSleepForS3Wake();
         const uint32_t waitStart = millis();
-        while (Display.readExpanderButtonS3() && (millis() - waitStart) < 1500) delay(10);
+        while ((Display.readExpanderButtonS3() || digitalRead(PIN_BTN_BOOT) == LOW) &&
+               (millis() - waitStart) < 1500) {
+            delay(10);
+        }
         delay(40);
         Display.clearExpanderInterrupt();
+        bootWasPressed = (digitalRead(PIN_BTN_BOOT) == LOW);
+        bootLastEdgeMs = millis();
         Queue.next();
         refreshActiveBarcode();
         return;
@@ -265,6 +271,8 @@ void setup() {
         const uint32_t waitStart = millis();
         while (digitalRead(PIN_BTN_BOOT) == LOW && (millis() - waitStart) < 1500) delay(10);
     }
+    bootWasPressed = (digitalRead(PIN_BTN_BOOT) == LOW);
+    bootLastEdgeMs = millis();
     refreshActiveBarcode();
     lastActivityTime = millis(); lastPowerPollTime = millis();
 }

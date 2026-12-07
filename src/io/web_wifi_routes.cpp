@@ -17,6 +17,7 @@ void BarcodeWebServer::startSoftApOnly() {
     _needsPreview = false;
     _needsReconnect = false;
     _needsSettingsRefresh = false;
+    _targetSsid = "";
     _lastClientMs = 0;
     PortalProbe.reset();
 
@@ -27,19 +28,63 @@ void BarcodeWebServer::startSoftApOnly() {
 }
 
 bool BarcodeWebServer::startStaOrFallback() {
+    const String targetSsid = _targetSsid;
     if (_running) stop();
     _shouldExitWifi = false;
     _needsPreview = false;
     _needsReconnect = false;
     _needsSettingsRefresh = false;
+    _targetSsid = "";
     _lastClientMs = 0;
     PortalProbe.reset();
 
-    String ssid, pass;
+    const std::vector<SavedWifiNetwork> saved = Storage.loadSavedWifiNetworks();
     bool connectedSta = false;
-    if (Storage.loadWifiCredentials(ssid, pass) && startSta(ssid, pass)) {
-        connectedSta = true;
-    } else {
+
+    if (targetSsid.length() > 0) {
+        String pass;
+        if (Storage.findSavedWifiPassword(targetSsid, pass)) {
+            connectedSta = startSta(targetSsid, pass);
+        }
+    } else if (saved.size() == 1) {
+        connectedSta = startSta(saved[0].ssid, saved[0].pass);
+    } else if (saved.size() > 1) {
+        WiFi.mode(WIFI_STA);
+        WiFi.disconnect(true);
+        const int n = WiFi.scanNetworks(false, false);
+        struct Match { size_t idx; int rssi; };
+        std::vector<Match> matches;
+        for (size_t sIdx = 0; sIdx < saved.size(); sIdx++) {
+            int bestRssi = -999;
+            for (int i = 0; i < n; i++) {
+                if (WiFi.SSID(i) == saved[sIdx].ssid && WiFi.RSSI(i) > bestRssi) {
+                    bestRssi = WiFi.RSSI(i);
+                }
+            }
+            if (bestRssi > -999) matches.push_back({sIdx, bestRssi});
+        }
+        WiFi.scanDelete();
+        for (size_t i = 0; i < matches.size(); i++) {
+            for (size_t j = i + 1; j < matches.size(); j++) {
+                if (matches[j].rssi > matches[i].rssi) {
+                    Match tmp = matches[i];
+                    matches[i] = matches[j];
+                    matches[j] = tmp;
+                }
+            }
+        }
+        for (const auto &m : matches) {
+            if (startSta(saved[m.idx].ssid, saved[m.idx].pass)) {
+                connectedSta = true;
+                break;
+            }
+        }
+        if (!connectedSta && matches.empty()) {
+            connectedSta = startSta(saved[0].ssid, saved[0].pass);
+        }
+    }
+
+    if (!connectedSta) {
         startSoftAp();
     }
     registerHandlers();
@@ -102,15 +147,21 @@ void BarcodeWebServer::startSoftAp() {
 
 void BarcodeWebServer::handleWifiStatus() {
     touchClientActivity();
-    String savedSsid, savedPass;
-    const bool hasSaved = Storage.loadWifiCredentials(savedSsid, savedPass);
+    const std::vector<SavedWifiNetwork> saved = Storage.loadSavedWifiNetworks();
     const CaptivePortalStatus &cp = PortalProbe.getStatus();
 
     JsonDocument doc;
     doc["mode"] = _isStaMode ? "sta" : "ap";
     doc["ssid"] = _activeSsid;
     doc["apSsid"] = DeviceIdentity::getSoftApSsid();
-    doc["savedSsid"] = hasSaved ? savedSsid : "";
+    doc["apPass"] = WIFI_AP_PASS;
+    doc["savedSsid"] = saved.empty() ? "" : saved[0].ssid;
+    JsonArray netArr = doc["savedNetworks"].to<JsonArray>();
+    for (const auto &net : saved) {
+        JsonObject o = netArr.add<JsonObject>();
+        o["ssid"] = net.ssid;
+        o["hasPass"] = net.pass.length() > 0;
+    }
     doc["ip"] = _activeIp;
     doc["mdns"] = String(WIFI_MDNS_HOST) + ".local";
     doc["mac"] = _isStaMode ? DeviceIdentity::getWifiStaMac() : DeviceIdentity::getWifiApMac();
@@ -187,17 +238,39 @@ void BarcodeWebServer::handleWifiConfig() {
 
     const bool clear = doc["clear"] | false;
     const bool reconnectOnly = doc["reconnect"] | false;
+    const bool saveOnly = doc["saveOnly"] | false;
+    String removeSsid = doc["removeSsid"] | "";
+    String connectSsid = doc["connectSsid"] | "";
     String ssid = doc["ssid"] | "";
     String pass = doc["pass"] | "";
+    removeSsid.trim();
+    connectSsid.trim();
     ssid.trim();
 
     if (clear) {
         Storage.clearWifiCredentials();
-    } else if (!reconnectOnly && ssid.length() > 0) {
-        Storage.saveWifiCredentials(ssid, pass);
+        _needsReconnect = true;
+    } else if (removeSsid.length() > 0) {
+        Storage.removeWifiNetwork(removeSsid);
+    } else if (connectSsid.length() > 0) {
+        String foundPass;
+        if (!Storage.findSavedWifiPassword(connectSsid, foundPass)) {
+            _server.send(404, "application/json", "{\"error\":\"Saved network not found\"}");
+            return;
+        }
+        Storage.saveWifiNetwork(connectSsid, foundPass);
+        _targetSsid = connectSsid;
+        _needsReconnect = true;
+    } else if (reconnectOnly) {
+        _needsReconnect = true;
+    } else if (ssid.length() > 0) {
+        Storage.saveWifiNetwork(ssid, pass);
+        if (!saveOnly) {
+            _targetSsid = ssid;
+            _needsReconnect = true;
+        }
     }
 
-    _needsReconnect = true;
     _server.send(200, "application/json", "{\"success\":true}");
 }
 
@@ -255,4 +328,56 @@ void BarcodeWebServer::handleWifiPortalSubmit() {
     String out;
     serializeJson(resp, out);
     _server.send(200, "application/json", out);
+}
+
+namespace {
+
+String xmlEscape(const String &in) {
+    String out;
+    out.reserve(in.length() + 16);
+    for (size_t i = 0; i < in.length(); i++) {
+        const char c = in.charAt(i);
+        if (c == '&') out += "&amp;";
+        else if (c == '<') out += "&lt;";
+        else if (c == '>') out += "&gt;";
+        else if (c == '"') out += "&quot;";
+        else if (c == '\'') out += "&apos;";
+        else out += c;
+    }
+    return out;
+}
+
+}  // namespace
+
+void BarcodeWebServer::handleWifiApMobileConfig() {
+    touchClientActivity();
+    const String apSsid = xmlEscape(DeviceIdentity::getSoftApSsid());
+    const String apPass = xmlEscape(WIFI_AP_PASS);
+    const String suffix = DeviceIdentity::getMacSuffix();
+    String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                 "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+                 "<plist version=\"1.0\"><dict>\n"
+                 "<key>PayloadContent</key><array><dict>\n"
+                 "<key>AutoJoin</key><true/>\n"
+                 "<key>EncryptionType</key><string>WPA2</string>\n"
+                 "<key>HIDDEN_NETWORK</key><false/>\n"
+                 "<key>Password</key><string>" + apPass + "</string>\n"
+                 "<key>PayloadDescription</key><string>Connect to PaperCode AP</string>\n"
+                 "<key>PayloadDisplayName</key><string>" + apSsid + "</string>\n"
+                 "<key>PayloadIdentifier</key><string>com.papercode.wifi." + suffix + "</string>\n"
+                 "<key>PayloadType</key><string>com.apple.wifi.managed</string>\n"
+                 "<key>PayloadUUID</key><string>8D2A1F00-4E31-4B10-9F00-00000000" + suffix + "</string>\n"
+                 "<key>PayloadVersion</key><integer>1</integer>\n"
+                 "<key>ProxyType</key><string>None</string>\n"
+                 "<key>SSID_STR</key><string>" + apSsid + "</string>\n"
+                 "</dict></array>\n"
+                 "<key>PayloadDisplayName</key><string>PaperCode Wi-Fi (" + apSsid + ")</string>\n"
+                 "<key>PayloadIdentifier</key><string>com.papercode.profile." + suffix + "</string>\n"
+                 "<key>PayloadRemovalDisallowed</key><false/>\n"
+                 "<key>PayloadType</key><string>Configuration</string>\n"
+                 "<key>PayloadUUID</key><string>8D2A1F00-4E31-4B10-9F01-00000000" + suffix + "</string>\n"
+                 "<key>PayloadVersion</key><integer>1</integer>\n"
+                 "</dict></plist>\n";
+    _server.sendHeader("Content-Disposition", "attachment; filename=\"papercode-wifi.mobileconfig\"");
+    _server.send(200, "application/x-apple-aspen-config", xml);
 }

@@ -15,6 +15,7 @@
 #define WIFI_MDNS_HOST           "papercode"
 #define WIFI_STA_TIMEOUT_MS      10000UL
 #define WIFI_SCAN_MAX_RESULTS    15
+#define WIFI_MAX_SAVED_NETWORKS  8
 #define WIFI_CLIENT_ACTIVE_MS    60000UL
 #define PORTAL_PROBE_HOST        "connectivitycheck.gstatic.com"
 #define PORTAL_PROBE_PATH        "/generate_204"
@@ -55,6 +56,7 @@
 #define PREFS_KEY_ACTIVE_IDX     "active_idx"
 #define PREFS_KEY_STA_SSID       "sta_ssid"
 #define PREFS_KEY_STA_PASS       "sta_pass"
+#define PREFS_KEY_WIFI_LIST      "wifi_list"
 #define PREFS_KEY_SLEEP_EN       "sleep_en"
 #define PREFS_KEY_S3_WAKE        "s3_wake"
 #define PREFS_KEY_FRONTLIGHT     "frontlight"

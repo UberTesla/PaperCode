@@ -5,6 +5,7 @@
 #include "../config/roboto_black_32.h"
 #include "../config/roboto_black_20.h"
 #include "../core/barcode_engine.h"
+#include <driver/gpio.h>
 
 DisplayManager Display;
 static FASTEPD epaper;
@@ -26,6 +27,10 @@ bool DisplayManager::begin() {
         Serial.printf("[DISPLAY] FastEPD initPanel failed (rc=%d)\n", rc);
         return false;
     }
+
+    // FastEPD's EPDIY_V7 assigns ioDCDummy = 0 (PIN_BTN_BOOT), taking over GPIO 0 as an output.
+    gpio_reset_pin(static_cast<gpio_num_t>(PIN_BTN_BOOT));
+    pinMode(PIN_BTN_BOOT, INPUT_PULLUP);
 
     rc = epaper.setPanelSize(DISPLAY_WIDTH, DISPLAY_HEIGHT);
     if (rc != BBEP_SUCCESS) {
