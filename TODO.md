@@ -1,30 +1,25 @@
-add, modify, and remove codes and playlists directly from device.
+# PaperCode TODO
 
-delete from library but preserve in playlist
+## Open
 
-Make bigger touch targets for light
+- [ ] Allow barcode scanning
+- [ ] brainstorm: Utilize lora
 
-Sleep now option
+## Completed
 
-Handle wifi capture page
-
-Allow barcode scanning
-
-bluetooth site mode still not working on mobile
-
-Usb mode?
-
-Counter button on screen per barcode
-
-On offline ap, link to connect wifi on page for easy reconnects
-
-PWA or offline version of PaperCode
-
-Bolder text for under barcode and subtitle
-
-least lag selection order for Bluetooth, Offline AP, Networked
-
-investigate: Auto wake and advance on IO button 
-
-brainstorm: Utilize lora 
-
+- [x] add, modify, and remove codes and playlists directly from device.
+- [x] delete from library but preserve in playlist
+- [x] Make bigger touch targets for light
+- [x] Sleep now option
+- [x] Handle wifi capture page
+- [x] bluetooth site mode still not working on mobile
+- [x] Usb mode?
+- [x] Counter button on screen per barcode
+- [x] On offline ap, link to connect wifi on page for easy reconnects
+- [x] PWA or offline version of PaperCode
+- [x] Bolder text for under barcode and subtitle
+- [x] least lag selection order for Bluetooth, Offline AP, Networked
+- [x] investigate: Auto wake and advance on IO button
+- [x] The problem with the current capture page setup is you can't actually connect to the networked t5 to accept the capture page without first accepting the agreement on said capture page.
+- [x] Library, queue, settings do not persist when launching from m5 launcher.
+- [x] still wont reboot into m5 from menu option.

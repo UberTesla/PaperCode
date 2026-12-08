@@ -13,10 +13,12 @@ void BarcodeWebServer::start() {
 
 void BarcodeWebServer::startSoftApOnly() {
     if (_running) stop();
+    _portalBridgeAp = false;
     _shouldExitWifi = false;
     _needsPreview = false;
     _needsReconnect = false;
     _needsSettingsRefresh = false;
+    _needsPortalUiRefresh = false;
     _targetSsid = "";
     _lastClientMs = 0;
     PortalProbe.reset();
@@ -30,10 +32,12 @@ void BarcodeWebServer::startSoftApOnly() {
 bool BarcodeWebServer::startStaOrFallback() {
     const String targetSsid = _targetSsid;
     if (_running) stop();
+    _portalBridgeAp = false;
     _shouldExitWifi = false;
     _needsPreview = false;
     _needsReconnect = false;
     _needsSettingsRefresh = false;
+    _needsPortalUiRefresh = false;
     _targetSsid = "";
     _lastClientMs = 0;
     PortalProbe.reset();
@@ -122,27 +126,63 @@ bool BarcodeWebServer::startSta(const String &ssid, const String &pass) {
     Serial.printf("[WIFI] STA connected! IP: %s (MAC %s)\n",
                   _activeIp.c_str(), DeviceIdentity::getWifiStaMac().c_str());
     PortalProbe.probe();
+    if (PortalProbe.getStatus().detected) {
+        String autoMsg;
+        const bool cleared = PortalProbe.tryAutoAccept(autoMsg);
+        Serial.printf("[PORTAL] Auto-accept attempt -> %s (%s)\n", cleared ? "OK" : "ACTIVE", autoMsg.c_str());
+        if (!cleared && PortalProbe.getStatus().detected) {
+            enablePortalBridgeAp();
+        }
+    }
     return true;
 }
 
-void BarcodeWebServer::startSoftAp() {
+static String configureSoftAp(DNSServer &dns) {
     const String apSsid = DeviceIdentity::getSoftApSsid();
-    Serial.printf("[WIFI] Starting offline SoftAP mode '%s'...\n", apSsid.c_str());
-    WiFi.mode(WIFI_AP);
     IPAddress apIP;
     IPAddress netMsk;
     apIP.fromString(WIFI_PORTAL_IP);
     netMsk.fromString(WIFI_AP_SUBNET_MASK);
     WiFi.softAPConfig(apIP, apIP, netMsk);
     WiFi.softAP(apSsid.c_str(), WIFI_AP_PASS, WIFI_AP_CHANNEL);
+    dns.start(DNS_PORT, "*", apIP);
+    return apSsid;
+}
 
-    _dnsServer.start(DNS_PORT, "*", apIP);
+void BarcodeWebServer::startSoftAp() {
+    WiFi.mode(WIFI_AP);
+    _portalBridgeAp = false;
     _isStaMode = false;
-    _activeSsid = apSsid;
+    _activeSsid = configureSoftAp(_dnsServer);
     _activeIp = WiFi.softAPIP().toString();
-
-    Serial.printf("[WIFI] AP started: %s (IP: %s, MAC: %s)\n",
+    Serial.printf("[WIFI] Offline AP started: %s (IP: %s, MAC: %s)\n",
                   _activeSsid.c_str(), _activeIp.c_str(), DeviceIdentity::getWifiApMac().c_str());
+}
+
+void BarcodeWebServer::enablePortalBridgeAp() {
+    WiFi.mode(WIFI_AP_STA);
+    const String apSsid = configureSoftAp(_dnsServer);
+    _portalBridgeAp = true;
+    Serial.printf("[PORTAL] Bridge AP started: %s (%s) while STA connected to %s\n",
+                  apSsid.c_str(), WiFi.softAPIP().toString().c_str(), _activeSsid.c_str());
+}
+
+void BarcodeWebServer::disablePortalBridgeAp() {
+    if (!_portalBridgeAp) return;
+    _dnsServer.stop();
+    WiFi.softAPdisconnect(true);
+    WiFi.mode(WIFI_STA);
+    _portalBridgeAp = false;
+    _needsPortalUiRefresh = true;
+    Serial.println("[PORTAL] Captive portal cleared; bridge AP disabled.");
+}
+
+bool BarcodeWebServer::retryCaptivePortalAutoAccept() {
+    String msg;
+    const bool ok = PortalProbe.tryAutoAccept(msg);
+    Serial.printf("[PORTAL] Manual retry -> %s (%s)\n", ok ? "OK" : "ACTIVE", msg.c_str());
+    if (ok && _portalBridgeAp) disablePortalBridgeAp();
+    return ok;
 }
 
 void BarcodeWebServer::handleWifiStatus() {
@@ -166,6 +206,8 @@ void BarcodeWebServer::handleWifiStatus() {
     doc["mdns"] = String(WIFI_MDNS_HOST) + ".local";
     doc["mac"] = _isStaMode ? DeviceIdentity::getWifiStaMac() : DeviceIdentity::getWifiApMac();
     doc["portalDetected"] = cp.detected;
+    doc["portalBridgeAp"] = _portalBridgeAp;
+    if (_portalBridgeAp) doc["apIp"] = WIFI_PORTAL_IP;
     doc["portalUrl"] = cp.portalUrl;
     doc["portalSummary"] = cp.summary;
 
@@ -277,9 +319,11 @@ void BarcodeWebServer::handleWifiConfig() {
 void BarcodeWebServer::handleWifiPortalGet() {
     touchClientActivity();
     CaptivePortalStatus cp = _isStaMode ? PortalProbe.probe() : PortalProbe.getStatus();
+    if (_portalBridgeAp && !cp.detected) disablePortalBridgeAp();
     JsonDocument doc;
     doc["checked"] = cp.checked;
     doc["detected"] = cp.detected;
+    doc["portalBridgeAp"] = _portalBridgeAp;
     doc["httpCode"] = cp.httpCode;
     doc["portalUrl"] = cp.portalUrl;
     doc["formAction"] = cp.formAction;
@@ -296,9 +340,11 @@ void BarcodeWebServer::handleWifiPortalAccept() {
     String msg;
     const bool ok = PortalProbe.tryAutoAccept(msg);
     const CaptivePortalStatus &cp = PortalProbe.getStatus();
+    if (_portalBridgeAp && !cp.detected) disablePortalBridgeAp();
     JsonDocument doc;
     doc["success"] = ok;
     doc["detected"] = cp.detected;
+    doc["portalBridgeAp"] = _portalBridgeAp;
     doc["message"] = msg;
     doc["portalUrl"] = cp.portalUrl;
     String out;
@@ -320,9 +366,11 @@ void BarcodeWebServer::handleWifiPortalSubmit() {
     String msg;
     const bool ok = PortalProbe.submitCustom(doc["url"] | "", doc["method"] | "POST", doc["body"] | "", msg);
     const CaptivePortalStatus &cp = PortalProbe.getStatus();
+    if (_portalBridgeAp && !cp.detected) disablePortalBridgeAp();
     JsonDocument resp;
     resp["success"] = ok;
     resp["detected"] = cp.detected;
+    resp["portalBridgeAp"] = _portalBridgeAp;
     resp["message"] = msg;
     resp["portalUrl"] = cp.portalUrl;
     String out;

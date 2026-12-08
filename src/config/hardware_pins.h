@@ -42,6 +42,10 @@
 #define PIN_SD_CS             12
 #define PIN_LORA_CS           46
 #define SD_SPI_FREQ_HZ        20000000
+#define SD_SPI_INIT_FREQ_HZ   4000000
+#define SD_SPI_FALLBACK_FREQ_HZ 1000000
+#define SD_SPI_SETTLE_MS      20
+#define SD_SPI_RETRY_COUNT    2
 
 // Physical Boot Button (Direct MCU GPIO, active LOW)
 #define PIN_BTN_BOOT          0

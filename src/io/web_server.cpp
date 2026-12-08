@@ -9,31 +9,36 @@ BarcodeWebServer::BarcodeWebServer()
     : _server(HTTP_PORT),
       _running(false),
       _isStaMode(false),
+      _portalBridgeAp(false),
       _shouldExitWifi(false),
       _needsPreview(false),
       _needsReconnect(false),
       _needsSettingsRefresh(false),
+      _needsPortalUiRefresh(false),
       _lastClientMs(0) {}
 
 void BarcodeWebServer::stop() {
     if (!_running) return;
 
     _server.stop();
+    if (!_isStaMode || _portalBridgeAp) {
+        _dnsServer.stop();
+        WiFi.softAPdisconnect(true);
+    }
     if (_isStaMode) {
         MDNS.end();
         WiFi.disconnect(true);
-    } else {
-        _dnsServer.stop();
-        WiFi.softAPdisconnect(true);
     }
     WiFi.mode(WIFI_OFF);
 
     _running = false;
     _isStaMode = false;
+    _portalBridgeAp = false;
     _shouldExitWifi = false;
     _needsPreview = false;
     _needsReconnect = false;
     _needsSettingsRefresh = false;
+    _needsPortalUiRefresh = false;
     _lastClientMs = 0;
     _activeSsid = "";
     _activeIp = "";
@@ -44,7 +49,7 @@ void BarcodeWebServer::stop() {
 
 void BarcodeWebServer::handle() {
     if (!_running) return;
-    if (!_isStaMode) {
+    if (!_isStaMode || _portalBridgeAp) {
         _dnsServer.processNextRequest();
     }
     _server.handleClient();
@@ -55,13 +60,13 @@ void BarcodeWebServer::touchClientActivity() {
 }
 
 int BarcodeWebServer::getApClientCount() const {
-    if (!_running || _isStaMode) return 0;
+    if (!_running || (_isStaMode && !_portalBridgeAp)) return 0;
     return static_cast<int>(WiFi.softAPgetStationNum());
 }
 
 bool BarcodeWebServer::hasActiveClient() const {
     if (!_running) return false;
-    if (!_isStaMode && WiFi.softAPgetStationNum() > 0) {
+    if ((!_isStaMode || _portalBridgeAp) && WiFi.softAPgetStationNum() > 0) {
         return true;
     }
     return (_lastClientMs != 0 && (millis() - _lastClientMs) < WIFI_CLIENT_ACTIVE_MS);
@@ -98,10 +103,10 @@ void BarcodeWebServer::registerHandlers() {
     _server.on("/connecttest.txt", std::bind(&BarcodeWebServer::handleCaptivePortal, this));
 
     _server.onNotFound([this]() {
-        if (_isStaMode) {
-            _server.send(404, "text/plain", "Not Found");
-        } else {
+        if (!_isStaMode || (_portalBridgeAp && _server.client().localIP() == WiFi.softAPIP())) {
             handleCaptivePortal();
+        } else {
+            _server.send(404, "text/plain", "Not Found");
         }
     });
 }

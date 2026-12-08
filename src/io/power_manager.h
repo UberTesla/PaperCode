@@ -50,6 +50,7 @@ public:
     bool wasWokenByButton() const;
     void enterDeepSleep();
     bool enterLightSleepForS3Wake();
+    String describeLauncherTarget() const;
     void rebootToLauncher();
 
 private:

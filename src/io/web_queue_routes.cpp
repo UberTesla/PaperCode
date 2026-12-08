@@ -55,7 +55,7 @@ void BarcodeWebServer::handleQueue() {
 
     doc["activePlaylistId"] = Queue.getActivePlaylistId();
     doc["activeIndex"] = Queue.getActiveIndex();
-    doc["storage"] = Queue.isSDCard() ? "SD" : "Flash";
+    doc["storage"] = Storage.storageLabel();
     doc["wifiMode"] = _isStaMode ? "sta" : "ap";
     doc["deviceName"] = _isStaMode ? String(WIFI_MDNS_HOST) + ".local" : DeviceIdentity::getSoftApSsid();
     doc["mac"] = _isStaMode ? DeviceIdentity::getWifiStaMac() : DeviceIdentity::getWifiApMac();
@@ -79,6 +79,8 @@ void BarcodeWebServer::handleQueue() {
     doc["apPass"] = WIFI_AP_PASS;
     const CaptivePortalStatus &cp = PortalProbe.getStatus();
     doc["portalDetected"] = cp.detected;
+    doc["portalBridgeAp"] = _portalBridgeAp;
+    if (_portalBridgeAp) doc["apIp"] = WIFI_PORTAL_IP;
     if (cp.detected) doc["portalUrl"] = cp.portalUrl;
 
     String response;

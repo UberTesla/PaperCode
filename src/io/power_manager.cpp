@@ -3,6 +3,7 @@
 #include "../config/hardware_pins.h"
 #include "../config/ui_config.h"
 #include <Wire.h>
+#include <bootloader_common.h>
 #include <esp_image_format.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
@@ -59,9 +60,54 @@ bool hasEspImageMagic(const esp_partition_t *part) {
 
 void rebootViaDeepSleepTimer() {
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+#if defined(CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP) || defined(CONFIG_BOOTLOADER_CUSTOM_RESERVE_RTC)
+    bootloader_common_reset_rtc_retain_mem();
+#endif
+    esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_SLOW_MEM, ESP_PD_OPTION_OFF);
+    esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_FAST_MEM, ESP_PD_OPTION_OFF);
+    esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_OFF);
     esp_sleep_enable_timer_wakeup(LAUNCHER_REBOOT_DEEP_SLEEP_US);
     Serial.flush();
     esp_deep_sleep_start();
+}
+
+bool findLauncherTarget(bool verboseLog, esp_partition_t &outTarget) {
+    const esp_partition_t *running = esp_ota_get_running_partition();
+    const esp_partition_t *byTest = nullptr;
+    const esp_partition_t *byName = nullptr;
+    const esp_partition_t *byFactory = nullptr;
+    const esp_partition_t *byOta0 = nullptr;
+    const esp_partition_t *byAnyOther = nullptr;
+
+    esp_partition_iterator_t it = esp_partition_find(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_ANY, nullptr);
+    while (it != nullptr) {
+        const esp_partition_t *part = esp_partition_get(it);
+        if (part != nullptr && part != running) {
+            esp_app_desc_t desc = {};
+            const bool descValid = (esp_ota_get_partition_description(part, &desc) == ESP_OK);
+            const bool valid = descValid || (part->subtype == ESP_PARTITION_SUBTYPE_APP_TEST && hasEspImageMagic(part));
+            if (verboseLog) {
+                Serial.printf("[POWER] App slot '%s' subtype=0x%02X addr=0x%06X proj='%s'\n",
+                              part->label, static_cast<unsigned int>(part->subtype),
+                              static_cast<unsigned int>(part->address),
+                              descValid ? desc.project_name : (valid ? "<raw-app>" : "<empty>"));
+            }
+            if (valid) {
+                if (!byTest && part->subtype == ESP_PARTITION_SUBTYPE_APP_TEST) byTest = part;
+                if (!byName && (containsIgnoreCase(part->label, "launcher") ||
+                                (descValid && containsIgnoreCase(desc.project_name, "launcher")))) byName = part;
+                if (!byFactory && part->subtype == ESP_PARTITION_SUBTYPE_APP_FACTORY) byFactory = part;
+                if (!byOta0 && part->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_0) byOta0 = part;
+                if (!byAnyOther) byAnyOther = part;
+            }
+        }
+        it = esp_partition_next(it);
+    }
+    const esp_partition_t *winner = byTest ? byTest : (byName ? byName : (byFactory ? byFactory : (byOta0 ? byOta0 : byAnyOther)));
+    const bool found = (winner != nullptr);
+    if (found) outTarget = *winner;
+    esp_partition_iterator_release(it);
+    return found;
 }
 
 }  // namespace
@@ -337,52 +383,30 @@ bool PowerManager::enterLightSleepForS3Wake() {
     return true;
 }
 
-void PowerManager::rebootToLauncher() {
-    const esp_partition_t *running = esp_ota_get_running_partition();
-    const esp_partition_t *byTest = nullptr;
-    const esp_partition_t *byName = nullptr;
-    const esp_partition_t *byFactory = nullptr;
-    const esp_partition_t *byOta0 = nullptr;
-    const esp_partition_t *byAnyOther = nullptr;
-
-    esp_partition_iterator_t it = esp_partition_find(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_ANY, nullptr);
-    while (it != nullptr) {
-        const esp_partition_t *part = esp_partition_get(it);
-        if (part != nullptr && part != running) {
-            esp_app_desc_t desc = {};
-            const bool descValid = (esp_ota_get_partition_description(part, &desc) == ESP_OK);
-            const bool valid = descValid || (part->subtype == ESP_PARTITION_SUBTYPE_APP_TEST && hasEspImageMagic(part));
-            Serial.printf("[POWER] App slot '%s' subtype=0x%02X addr=0x%06X proj='%s'\n",
-                          part->label, static_cast<unsigned int>(part->subtype),
-                          static_cast<unsigned int>(part->address),
-                          descValid ? desc.project_name : (valid ? "<raw-app>" : "<empty>"));
-            if (valid) {
-                if (!byTest && part->subtype == ESP_PARTITION_SUBTYPE_APP_TEST) {
-                    byTest = part;
-                }
-                if (!byName && (containsIgnoreCase(part->label, "launcher") ||
-                                (descValid && containsIgnoreCase(desc.project_name, "launcher")))) {
-                    byName = part;
-                }
-                if (!byFactory && part->subtype == ESP_PARTITION_SUBTYPE_APP_FACTORY) {
-                    byFactory = part;
-                }
-                if (!byOta0 && part->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_0) {
-                    byOta0 = part;
-                }
-                if (!byAnyOther) {
-                    byAnyOther = part;
-                }
-            }
-        }
-        it = esp_partition_next(it);
+String PowerManager::describeLauncherTarget() const {
+    esp_partition_t target = {};
+    if (!findLauncherTarget(false, target)) {
+        return "No launcher slot found (restarting)";
     }
-    esp_partition_iterator_release(it);
+    const char *kind = "ota";
+    const char *method = "Restart";
+    if (target.subtype == ESP_PARTITION_SUBTYPE_APP_TEST) {
+        kind = "test";
+        method = "DeepSleep";
+    } else if (target.subtype == ESP_PARTITION_SUBTYPE_APP_FACTORY) {
+        kind = "factory";
+        method = "DeepSleep";
+    }
+    return "Slot: " + String(target.label) + " (" + kind + ") -> " + method;
+}
 
-    const esp_partition_t *target = byTest ? byTest : (byName ? byName : (byFactory ? byFactory : (byOta0 ? byOta0 : byAnyOther)));
-    if (target != nullptr && target->subtype == ESP_PARTITION_SUBTYPE_APP_TEST) {
+void PowerManager::rebootToLauncher() {
+    esp_partition_t targetCopy = {};
+    const bool found = findLauncherTarget(true, targetCopy);
+
+    if (found && targetCopy.subtype == ESP_PARTITION_SUBTYPE_APP_TEST) {
         Serial.printf("[POWER] Rebooting to Launcher test slot '%s' (0x%06X) via deep-sleep timer.\n",
-                      target->label, static_cast<unsigned int>(target->address));
+                      targetCopy.label, static_cast<unsigned int>(targetCopy.address));
         applyFrontlightRaw(0, 0);
         driveBacklightHardOff();
         rebootViaDeepSleepTimer();
@@ -390,16 +414,18 @@ void PowerManager::rebootToLauncher() {
         return;
     }
 
-    if (target != nullptr) {
-        const esp_err_t rc = esp_ota_set_boot_partition(target);
+    if (found) {
+        const esp_partition_t *partPtr = esp_partition_find_first(ESP_PARTITION_TYPE_APP, targetCopy.subtype, targetCopy.label);
+        const esp_partition_t *bootTarget = partPtr ? partPtr : &targetCopy;
+        const esp_err_t rc = esp_ota_set_boot_partition(bootTarget);
         if (rc == ESP_OK) {
             Serial.printf("[POWER] Boot partition switched to '%s' (0x%06X).\n",
-                          target->label, static_cast<unsigned int>(target->address));
+                          bootTarget->label, static_cast<unsigned int>(bootTarget->address));
         } else {
             Serial.printf("[POWER] esp_ota_set_boot_partition('%s') failed: %s\n",
-                          target->label, esp_err_to_name(rc));
+                          bootTarget->label, esp_err_to_name(rc));
         }
-        if (target->subtype == ESP_PARTITION_SUBTYPE_APP_FACTORY) {
+        if (targetCopy.subtype == ESP_PARTITION_SUBTYPE_APP_FACTORY) {
             applyFrontlightRaw(0, 0);
             driveBacklightHardOff();
             rebootViaDeepSleepTimer();

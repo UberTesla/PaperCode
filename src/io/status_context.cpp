@@ -4,16 +4,24 @@
 #include "ble_manager.h"
 #include "usb_serial_bridge.h"
 #include "../config/app_config.h"
+#include "../storage/storage_adapter.h"
 
 static void fillManagementInfo(StatusBarContext &ctx, SyncMode mode) {
     ctx.mgmtQrPayload = "";
     if (mode == SYNC_WIFI_STA || mode == SYNC_WIFI_AP) {
-        const String url = "http://" + WebManager.getIpAddress();
-        ctx.mgmtQrPayload = url;
-        if (WebManager.isStaMode()) {
+        if (WebManager.isStaMode() && WebManager.isPortalBridgeAp()) {
+            const String url = String("http://") + WIFI_PORTAL_IP;
+            ctx.mgmtQrPayload = url;
+            ctx.mgmtLine1 = "Portal Bridge AP '" + DeviceIdentity::getSoftApSsid() + "' (pass: " + WIFI_AP_PASS + ")";
+            ctx.mgmtLine2 = "Open " + url + " -> Wi-Fi to accept portal";
+        } else if (WebManager.isStaMode()) {
+            const String url = "http://" + WebManager.getIpAddress();
+            ctx.mgmtQrPayload = url;
             ctx.mgmtLine1 = "Scan to manage barcodes: " + url;
             ctx.mgmtLine2 = "or http://" + String(WIFI_MDNS_HOST) + ".local (desktop)";
         } else {
+            const String url = "http://" + WebManager.getIpAddress();
+            ctx.mgmtQrPayload = url;
             ctx.mgmtLine1 = "Join Wi-Fi '" + WebManager.getConnectedSsid() + "' (pass: " + WIFI_AP_PASS + ")";
             ctx.mgmtLine2 = "then scan or open " + url;
         }
@@ -32,6 +40,7 @@ StatusBarContext buildStatusBarContext(SyncMode mode, bool sleepEnabled, bool sl
     ctx.index = static_cast<size_t>(max(0, Queue.getActiveIndex()));
     ctx.total = Queue.count();
     ctx.isSD = Queue.isSDCard();
+    ctx.storageLabel = Storage.storageLabel();
     ctx.playlistName = Queue.getActivePlaylistName();
     ctx.connInverted = false;
     ctx.frontlight = Power.getFrontlight();
@@ -42,9 +51,14 @@ StatusBarContext buildStatusBarContext(SyncMode mode, bool sleepEnabled, bool sl
 
     if (mode == SYNC_WIFI_STA || mode == SYNC_WIFI_AP) {
         const bool active = WebManager.hasActiveClient();
-        ctx.connBadge = WebManager.isStaMode() ? (active ? "WIFI:LAN CON" : "WIFI:LAN")
-                                               : (active ? "WIFI:AP CON" : "WIFI:AP");
-        ctx.connInverted = WebManager.isStaMode() || active;
+        if (WebManager.isStaMode() && WebManager.isPortalBridgeAp()) {
+            ctx.connBadge = "WIFI:PORTAL";
+            ctx.connInverted = true;
+        } else {
+            ctx.connBadge = WebManager.isStaMode() ? (active ? "WIFI:LAN CON" : "WIFI:LAN")
+                                                   : (active ? "WIFI:AP CON" : "WIFI:AP");
+            ctx.connInverted = WebManager.isStaMode() || active;
+        }
     } else if (mode == SYNC_BLE) {
         ctx.connBadge = BleSync.isConnected() ? "BT:CONNECTED" : "BT:WAITING";
         ctx.connInverted = BleSync.isConnected();

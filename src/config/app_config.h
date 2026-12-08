@@ -21,6 +21,7 @@
 #define PORTAL_PROBE_PATH        "/generate_204"
 #define PORTAL_PROBE_TIMEOUT_MS  3000UL
 #define PORTAL_MAX_BODY_BYTES    4096
+#define PORTAL_MAX_REDIRECTS     3
 
 // USB CDC Serial Companion Bridge
 #define USB_CMD_PREFIX           "PC:"
@@ -54,6 +55,7 @@
 
 // Storage & Preferences
 #define STORAGE_QUEUE_FILE       "/barcodes.json"
+#define STORAGE_SETTINGS_FILE    "/papercode_settings.json"
 #define QUEUE_SCHEMA_VERSION     2
 #define PREFS_NAMESPACE          "papercode"
 #define PREFS_KEY_ACTIVE_IDX     "active_idx"
@@ -79,7 +81,7 @@
 #define DOUBLE_CLICK_MS          400
 #define LOOP_POLL_DELAY_MS       5
 #define REBOOT_NOTICE_MS         800
-#define LAUNCHER_REBOOT_DEEP_SLEEP_US 50000ULL  // 50ms RTC timer wake -> RESET_REASON_CORE_DEEP_SLEEP
+#define LAUNCHER_REBOOT_DEEP_SLEEP_US 250000ULL  // 250ms RTC timer wake -> RESET_REASON_CORE_DEEP_SLEEP
 
 // Default Queue Seed Data (used when neither SD nor LittleFS has /barcodes.json)
 struct DefaultBarcodeSeed {

@@ -16,10 +16,12 @@ public:
 
     bool isRunning() const { return _running; }
     bool isStaMode() const { return _isStaMode; }
+    bool isPortalBridgeAp() const { return _portalBridgeAp; }
     bool hasActiveClient() const;
     int getApClientCount() const;
     String getConnectedSsid() const { return _activeSsid; }
     String getIpAddress() const { return _activeIp; }
+    bool retryCaptivePortalAutoAccept();
 
     bool shouldExitWifi() const { return _shouldExitWifi; }
     void clearExitFlag() { _shouldExitWifi = false; }
@@ -33,15 +35,20 @@ public:
     bool shouldRefreshSettings() const { return _needsSettingsRefresh; }
     void clearSettingsRefreshFlag() { _needsSettingsRefresh = false; }
 
+    bool shouldRefreshPortalUi() const { return _needsPortalUiRefresh; }
+    void clearPortalUiRefreshFlag() { _needsPortalUiRefresh = false; }
+
 private:
     WebServer _server;
     DNSServer _dnsServer;
     bool _running;
     bool _isStaMode;
+    bool _portalBridgeAp;
     bool _shouldExitWifi;
     bool _needsPreview;
     bool _needsReconnect;
     bool _needsSettingsRefresh;
+    bool _needsPortalUiRefresh;
     uint32_t _lastClientMs;
     String _activeSsid;
     String _activeIp;
@@ -49,6 +56,8 @@ private:
 
     bool startSta(const String &ssid, const String &pass);
     void startSoftAp();
+    void enablePortalBridgeAp();
+    void disablePortalBridgeAp();
     void touchClientActivity();
 
     void registerHandlers();

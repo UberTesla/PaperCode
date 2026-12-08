@@ -66,7 +66,11 @@ static void refreshEditor() {
 static void showActiveWifiPortal() {
     activeView = VIEW_PORTAL;
     lastWifiClientActive = WebManager.hasActiveClient();
-    if (WebManager.isStaMode()) {
+    if (WebManager.isStaMode() && WebManager.isPortalBridgeAp()) {
+        Display.showWifiPortalBridge(WebManager.getConnectedSsid(), DeviceIdentity::getWifiStaMac(),
+                                     DeviceIdentity::getSoftApSsid(), WIFI_AP_PASS, WIFI_PORTAL_IP,
+                                     PortalProbe.getStatus().summary);
+    } else if (WebManager.isStaMode()) {
         Display.showWifiLanPortal(WebManager.getConnectedSsid(), WebManager.getIpAddress(),
                                   WIFI_MDNS_HOST, DeviceIdentity::getWifiStaMac(), PortalProbe.getStatus().portalUrl);
     } else {
@@ -130,8 +134,9 @@ static void cycleSyncMode() {
 
 static void rebootToLauncher() {
     WebManager.stop(); BleSync.stop();
-    Display.showMessage("Rebooting...", "Returning to M5Launcher");
+    Display.showMessage("Rebooting to M5Launcher", Power.describeLauncherTarget());
     delay(REBOOT_NOTICE_MS);
+    Display.powerOff();
     Power.rebootToLauncher();
 }
 
@@ -220,6 +225,12 @@ static void handleTouchInput() {
         if (action == TOUCH_PREV) Queue.prev(); else Queue.next();
         refreshActiveBarcode();
     } else if (action == TOUCH_MENU) {
+        if (activeView == VIEW_PORTAL && syncMode == SYNC_WIFI_STA && WebManager.isPortalBridgeAp()) {
+            Display.showMessage("Retrying Portal...", "Checking captive portal access");
+            WebManager.retryCaptivePortalAutoAccept();
+            showActiveWifiPortal();
+            return;
+        }
         cycleSyncMode();
     } else if (action == TOUCH_LIBRARY) {
         Browser.open(TAB_LIBRARY);
@@ -298,6 +309,11 @@ void loop() {
         }
         if (WebManager.shouldPreview()) { WebManager.clearPreviewFlag(); refreshActiveBarcode(); }
         if (WebManager.shouldRefreshSettings()) { WebManager.clearSettingsRefreshFlag(); syncSettingsFromStorage(); }
+        if (WebManager.shouldRefreshPortalUi()) {
+            WebManager.clearPortalUiRefreshFlag();
+            if (activeView == VIEW_PORTAL) showActiveWifiPortal();
+            else if (activeView == VIEW_BARCODE) refreshActiveBarcode();
+        }
         if (WebManager.shouldReconnectWifi()) { WebManager.clearReconnectFlag(); enterWifiLanMode(); }
         if (WebManager.shouldExitWifi()) { WebManager.clearExitFlag(); exitSyncMode(); }
     } else if (syncMode == SYNC_BLE) {

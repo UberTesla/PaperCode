@@ -175,7 +175,7 @@ void BleManager::sendQueueResponse(bool includeItems) {
 
     doc["activePlaylistId"] = Queue.getActivePlaylistId();
     doc["activeIndex"] = Queue.getActiveIndex();
-    doc["storage"] = Queue.isSDCard() ? "SD" : "Flash";
+    doc["storage"] = Storage.storageLabel();
     doc["deviceName"] = DeviceIdentity::getBleDeviceName();
     doc["mac"] = DeviceIdentity::getBleMac();
 

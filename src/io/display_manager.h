@@ -12,6 +12,7 @@ struct StatusBarContext {
     size_t index;
     size_t total;
     bool isSD;
+    String storageLabel;
     String playlistName;
     String connBadge;
     bool connInverted;
@@ -40,6 +41,8 @@ public:
     void showKeyboard(const KeyboardViewState &view);
     void showWifiPortal(const String &ssid, const String &pass, const String &ip, const String &apMac, int clients, bool hasSavedWifi);
     void showWifiLanPortal(const String &ssid, const String &ip, const String &mdnsHost, const String &staMac, const String &portalUrl);
+    void showWifiPortalBridge(const String &staSsid, const String &staMac, const String &apSsid,
+                              const String &apPass, const String &apIp, const String &portalSummary);
     void showBlePortal(const String &deviceName, const String &bleMac, bool connected, const String &companionUrl);
     void showMessage(const String &title, const String &message);
     void showSleepBadge(const StatusBarContext &status);

@@ -1,12 +1,9 @@
 #pragma once
 
 #include <Arduino.h>
+#include <FS.h>
 #include <vector>
-
-struct SavedWifiNetwork {
-    String ssid;
-    String pass;
-};
+#include "settings_file.h"
 
 class StorageAdapter {
 public:
@@ -38,15 +35,24 @@ public:
     uint8_t loadFrontlight();
     void saveFrontlight(uint8_t level);
 
-    void loadLightPresets(uint8_t outPresets[3]);
-    void saveLightPresets(const uint8_t presets[3]);
+    void loadLightPresets(uint8_t outPresets[LIGHT_PRESET_COUNT]);
+    void saveLightPresets(const uint8_t presets[LIGHT_PRESET_COUNT]);
     uint8_t loadLightSlot();
     void saveLightSlot(uint8_t slot);
 
     bool isSDCard() const { return _isSD; }
+    bool isMounted() const { return _mounted; }
+    const char *storageLabel() const { return _isSD ? "SD" : (_mounted ? "Flash" : "None"); }
 
 private:
     bool _isSD;
+    bool _mounted;
+    bool _cacheReady;
+    PersistedSettings _cache;
+
+    fs::FS &activeFs() const;
+    void loadCacheFromNvs();
+    void persistSettingsFile();
 };
 
 extern StorageAdapter Storage;

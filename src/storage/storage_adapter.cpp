@@ -3,7 +3,6 @@
 #include "../config/app_config.h"
 #include "../config/ui_config.h"
 #include <ArduinoJson.h>
-#include <FS.h>
 #include <LittleFS.h>
 #include <SD.h>
 #include <SPI.h>
@@ -12,88 +11,16 @@
 StorageAdapter Storage;
 static Preferences prefs;
 
-StorageAdapter::StorageAdapter() : _isSD(false) {}
-
-bool StorageAdapter::begin() {
-    // De-assert both CS lines sharing the SPI bus before SD probe
-    pinMode(PIN_LORA_CS, OUTPUT);
-    digitalWrite(PIN_LORA_CS, HIGH);
-    pinMode(PIN_SD_CS, OUTPUT);
-    digitalWrite(PIN_SD_CS, HIGH);
-
-    SPI.begin(PIN_SPI_SCLK, PIN_SPI_MISO, PIN_SPI_MOSI, PIN_SD_CS);
-    if (SD.begin(PIN_SD_CS, SPI, SD_SPI_FREQ_HZ)) {
-        Serial.println("[STORAGE] MicroSD Card mounted successfully.");
-        _isSD = true;
-        return true;
-    }
-
-    Serial.println("[STORAGE] SD card not detected, mounting LittleFS internal flash...");
-    if (!LittleFS.begin(true)) {
-        Serial.println("[STORAGE] Failed to mount LittleFS!");
-        _isSD = false;
-        return false;
-    }
-
-    Serial.println("[STORAGE] LittleFS internal flash mounted.");
-    _isSD = false;
-    return true;
-}
-
-bool StorageAdapter::readQueueJson(String &outJson) {
-    fs::FS &fsRef = _isSD ? static_cast<fs::FS &>(SD) : static_cast<fs::FS &>(LittleFS);
-    if (!fsRef.exists(STORAGE_QUEUE_FILE)) {
-        return false;
-    }
-
-    File file = fsRef.open(STORAGE_QUEUE_FILE, FILE_READ);
-    if (!file) {
-        return false;
-    }
-
-    outJson = file.readString();
-    file.close();
-    return outJson.length() > 0;
-}
-
-bool StorageAdapter::writeQueueJson(const String &json) {
-    fs::FS &fsRef = _isSD ? static_cast<fs::FS &>(SD) : static_cast<fs::FS &>(LittleFS);
-    File file = fsRef.open(STORAGE_QUEUE_FILE, FILE_WRITE);
-    if (!file) {
-        Serial.println("[STORAGE] Error: Cannot open file for writing: " STORAGE_QUEUE_FILE);
-        return false;
-    }
-
-    const size_t written = file.print(json);
-    file.close();
-
-    if (written == 0) {
-        Serial.println("[STORAGE] Error: Failed writing JSON to storage");
-        return false;
-    }
-
-    Serial.printf("[STORAGE] Saved data (%u bytes) to %s\n",
-                  static_cast<unsigned int>(written),
-                  _isSD ? "SD Card" : "LittleFS");
-    return true;
-}
-
-int StorageAdapter::loadActiveIndex() {
-    prefs.begin(PREFS_NAMESPACE, true);
-    int idx = prefs.getInt(PREFS_KEY_ACTIVE_IDX, 0);
-    prefs.end();
-    return idx;
-}
-
-void StorageAdapter::saveActiveIndex(int index) {
-    prefs.begin(PREFS_NAMESPACE, false);
-    prefs.putInt(PREFS_KEY_ACTIVE_IDX, index);
-    prefs.end();
-}
-
 namespace {
 
-void persistWifiList(const std::vector<SavedWifiNetwork> &nets) {
+template <typename Fn>
+void withPrefsWrite(Fn fn) {
+    prefs.begin(PREFS_NAMESPACE, false);
+    fn(prefs);
+    prefs.end();
+}
+
+void writeWifiListToPrefs(const std::vector<SavedWifiNetwork> &nets) {
     JsonDocument doc;
     JsonArray arr = doc.to<JsonArray>();
     for (const auto &net : nets) {
@@ -103,23 +30,80 @@ void persistWifiList(const std::vector<SavedWifiNetwork> &nets) {
     }
     String json;
     serializeJson(doc, json);
-    prefs.begin(PREFS_NAMESPACE, false);
-    prefs.putString(PREFS_KEY_WIFI_LIST, json);
-    if (nets.empty()) {
-        prefs.remove(PREFS_KEY_STA_SSID);
-        prefs.remove(PREFS_KEY_STA_PASS);
-    } else {
-        prefs.putString(PREFS_KEY_STA_SSID, nets[0].ssid);
-        prefs.putString(PREFS_KEY_STA_PASS, nets[0].pass);
-    }
-    prefs.end();
+    withPrefsWrite([&](Preferences &p) {
+        p.putString(PREFS_KEY_WIFI_LIST, json);
+        if (nets.empty()) { p.remove(PREFS_KEY_STA_SSID); p.remove(PREFS_KEY_STA_PASS); }
+        else { p.putString(PREFS_KEY_STA_SSID, nets[0].ssid); p.putString(PREFS_KEY_STA_PASS, nets[0].pass); }
+    });
+}
+
+bool tryMountSdAtFreq(uint32_t freqHz) {
+    SD.end();
+    digitalWrite(PIN_LORA_CS, HIGH);
+    digitalWrite(PIN_SD_CS, HIGH);
+    delay(SD_SPI_SETTLE_MS);
+    return SD.begin(PIN_SD_CS, SPI, freqHz);
 }
 
 }  // namespace
 
-std::vector<SavedWifiNetwork> StorageAdapter::loadSavedWifiNetworks() {
-    std::vector<SavedWifiNetwork> nets;
+StorageAdapter::StorageAdapter() : _isSD(false), _mounted(false), _cacheReady(false) {}
+
+fs::FS &StorageAdapter::activeFs() const {
+    return _isSD ? static_cast<fs::FS &>(SD) : static_cast<fs::FS &>(LittleFS);
+}
+
+bool StorageAdapter::begin() {
+    pinMode(PIN_LORA_CS, OUTPUT);
+    digitalWrite(PIN_LORA_CS, HIGH);
+    pinMode(PIN_SD_CS, OUTPUT);
+    digitalWrite(PIN_SD_CS, HIGH);
+    pinMode(PIN_SPI_MISO, INPUT_PULLUP);
+    SPI.end();
+    SPI.begin(PIN_SPI_SCLK, PIN_SPI_MISO, PIN_SPI_MOSI, PIN_SD_CS);
+    delay(SD_SPI_SETTLE_MS);
+
+    const uint32_t freqs[] = {SD_SPI_INIT_FREQ_HZ, SD_SPI_FALLBACK_FREQ_HZ};
+    for (int attempt = 0; attempt < SD_SPI_RETRY_COUNT && !_mounted; attempt++) {
+        for (uint32_t freq : freqs) {
+            if (tryMountSdAtFreq(freq)) {
+                _isSD = true;
+                _mounted = true;
+                Serial.printf("[STORAGE] MicroSD mounted at %lu Hz.\n", static_cast<unsigned long>(freq));
+                break;
+            }
+        }
+    }
+    if (!_mounted) {
+        SD.end();
+        Serial.println("[STORAGE] SD card not detected, mounting LittleFS internal flash...");
+        _isSD = false;
+        _mounted = LittleFS.begin(true);
+        Serial.println(_mounted ? "[STORAGE] LittleFS internal flash mounted."
+                                : "[STORAGE] Error: Neither SD nor LittleFS mounted!");
+    }
+    if (_mounted && SettingsFile::load(activeFs(), _cache)) {
+        _cacheReady = true;
+    } else {
+        loadCacheFromNvs();
+        _cacheReady = true;
+        if (_mounted) persistSettingsFile();
+    }
+    return _mounted;
+}
+
+void StorageAdapter::loadCacheFromNvs() {
+    PersistedSettings nvsData;
     prefs.begin(PREFS_NAMESPACE, true);
+    nvsData.activeIndex = prefs.getInt(PREFS_KEY_ACTIVE_IDX, 0);
+    nvsData.sleepEnabled = prefs.getBool(PREFS_KEY_SLEEP_EN, true);
+    nvsData.s3WakeEnabled = prefs.getBool(PREFS_KEY_S3_WAKE, false);
+    nvsData.frontlight = prefs.getUChar(PREFS_KEY_FRONTLIGHT, DEFAULT_FRONTLIGHT);
+    nvsData.lightPresets[0] = SettingsFile::snapLightPresetPct(prefs.getUChar(PREFS_KEY_LIGHT_P1, DEFAULT_LIGHT_PRESET_1));
+    nvsData.lightPresets[1] = SettingsFile::snapLightPresetPct(prefs.getUChar(PREFS_KEY_LIGHT_P2, DEFAULT_LIGHT_PRESET_2));
+    nvsData.lightPresets[2] = SettingsFile::snapLightPresetPct(prefs.getUChar(PREFS_KEY_LIGHT_P3, DEFAULT_LIGHT_PRESET_3));
+    const uint8_t slot = prefs.getUChar(PREFS_KEY_LIGHT_SLOT, 0);
+    nvsData.lightSlot = (slot <= LIGHT_PRESET_COUNT) ? slot : 0;
     const String json = prefs.isKey(PREFS_KEY_WIFI_LIST) ? prefs.getString(PREFS_KEY_WIFI_LIST, "") : "";
     const String legSsid = prefs.isKey(PREFS_KEY_STA_SSID) ? prefs.getString(PREFS_KEY_STA_SSID, "") : "";
     const String legPass = prefs.isKey(PREFS_KEY_STA_PASS) ? prefs.getString(PREFS_KEY_STA_PASS, "") : "";
@@ -131,40 +115,75 @@ std::vector<SavedWifiNetwork> StorageAdapter::loadSavedWifiNetworks() {
             for (JsonVariant v : doc.as<JsonArray>()) {
                 String s = v["s"] | "";
                 s.trim();
-                if (s.length() == 0) continue;
-                nets.push_back({s, String(v["p"] | "")});
-                if (nets.size() >= WIFI_MAX_SAVED_NETWORKS) break;
+                if (s.length() > 0) nvsData.wifiNetworks.push_back({s, String(v["p"] | "")});
+                if (nvsData.wifiNetworks.size() >= WIFI_MAX_SAVED_NETWORKS) break;
             }
         }
     } else {
         String cleanLegacy = legSsid;
         cleanLegacy.trim();
         if (cleanLegacy.length() > 0) {
-            nets.push_back({cleanLegacy, legPass});
-            persistWifiList(nets);
+            nvsData.wifiNetworks.push_back({cleanLegacy, legPass});
+            writeWifiListToPrefs(nvsData.wifiNetworks);
         }
     }
-    return nets;
+    _cache = nvsData;
 }
 
-bool StorageAdapter::hasSavedWifiNetworks() {
-    return !loadSavedWifiNetworks().empty();
+void StorageAdapter::persistSettingsFile() { if (_mounted) SettingsFile::save(activeFs(), _cache); }
+
+bool StorageAdapter::readQueueJson(String &outJson) {
+    if (!_mounted) return false;
+    fs::FS &fsRef = activeFs();
+    if (!fsRef.exists(STORAGE_QUEUE_FILE)) return false;
+    File file = fsRef.open(STORAGE_QUEUE_FILE, FILE_READ);
+    if (!file) return false;
+    outJson = file.readString();
+    file.close();
+    return outJson.length() > 0;
 }
+
+bool StorageAdapter::writeQueueJson(const String &json) {
+    if (!_mounted) {
+        Serial.println("[STORAGE] Error: No storage mounted; cannot save queue.");
+        return false;
+    }
+    File file = activeFs().open(STORAGE_QUEUE_FILE, FILE_WRITE);
+    if (!file) {
+        Serial.println("[STORAGE] Error: Cannot open file for writing: " STORAGE_QUEUE_FILE);
+        return false;
+    }
+    const size_t written = file.print(json);
+    file.close();
+    if (written == 0) { Serial.println("[STORAGE] Error: Failed writing JSON to storage"); return false; }
+    Serial.printf("[STORAGE] Saved data (%u bytes) to %s\n", static_cast<unsigned int>(written), storageLabel());
+    return true;
+}
+
+int StorageAdapter::loadActiveIndex() { if (!_cacheReady) loadCacheFromNvs(); return _cache.activeIndex; }
+void StorageAdapter::saveActiveIndex(int index) {
+    _cache.activeIndex = index;
+    withPrefsWrite([index](Preferences &p) { p.putInt(PREFS_KEY_ACTIVE_IDX, index); });
+    persistSettingsFile();
+}
+
+std::vector<SavedWifiNetwork> StorageAdapter::loadSavedWifiNetworks() {
+    if (!_cacheReady) loadCacheFromNvs();
+    return _cache.wifiNetworks;
+}
+bool StorageAdapter::hasSavedWifiNetworks() { return !loadSavedWifiNetworks().empty(); }
 
 bool StorageAdapter::saveWifiNetwork(const String &ssid, const String &pass) {
     String cleanSsid = ssid;
     cleanSsid.trim();
     if (cleanSsid.length() == 0) return false;
-
-    std::vector<SavedWifiNetwork> existing = loadSavedWifiNetworks();
-    std::vector<SavedWifiNetwork> updated;
-    updated.push_back({cleanSsid, pass});
-    for (const auto &net : existing) {
-        if (net.ssid != cleanSsid && updated.size() < WIFI_MAX_SAVED_NETWORKS) {
-            updated.push_back(net);
-        }
+    std::vector<SavedWifiNetwork> updated = {{cleanSsid, pass}};
+    for (const auto &net : loadSavedWifiNetworks()) {
+        if (net.ssid != cleanSsid && updated.size() < WIFI_MAX_SAVED_NETWORKS) updated.push_back(net);
     }
-    persistWifiList(updated);
+    _cache.wifiNetworks = updated;
+    writeWifiListToPrefs(updated);
+    persistSettingsFile();
     Serial.printf("[STORAGE] Saved Wi-Fi network '%s' (%u total).\n",
                   cleanSsid.c_str(), static_cast<unsigned int>(updated.size()));
     return true;
@@ -174,17 +193,15 @@ bool StorageAdapter::removeWifiNetwork(const String &ssid) {
     String cleanSsid = ssid;
     cleanSsid.trim();
     if (cleanSsid.length() == 0) return false;
-
     std::vector<SavedWifiNetwork> nets = loadSavedWifiNetworks();
     bool removed = false;
     for (size_t i = nets.size(); i > 0; i--) {
-        if (nets[i - 1].ssid == cleanSsid) {
-            nets.erase(nets.begin() + static_cast<ptrdiff_t>(i - 1));
-            removed = true;
-        }
+        if (nets[i - 1].ssid == cleanSsid) { nets.erase(nets.begin() + static_cast<ptrdiff_t>(i - 1)); removed = true; }
     }
     if (removed) {
-        persistWifiList(nets);
+        _cache.wifiNetworks = nets;
+        writeWifiListToPrefs(nets);
+        persistSettingsFile();
         Serial.printf("[STORAGE] Removed saved Wi-Fi '%s' (%u remaining).\n",
                       cleanSsid.c_str(), static_cast<unsigned int>(nets.size()));
     }
@@ -195,10 +212,7 @@ bool StorageAdapter::findSavedWifiPassword(const String &ssid, String &outPass) 
     String cleanSsid = ssid;
     cleanSsid.trim();
     for (const auto &net : loadSavedWifiNetworks()) {
-        if (net.ssid == cleanSsid) {
-            outPass = net.pass;
-            return true;
-        }
+        if (net.ssid == cleanSsid) { outPass = net.pass; return true; }
     }
     outPass = "";
     return false;
@@ -207,98 +221,58 @@ bool StorageAdapter::findSavedWifiPassword(const String &ssid, String &outPass) 
 bool StorageAdapter::loadWifiCredentials(String &ssid, String &pass) {
     const auto nets = loadSavedWifiNetworks();
     if (nets.empty()) { ssid = ""; pass = ""; return false; }
-    ssid = nets[0].ssid;
-    pass = nets[0].pass;
+    ssid = nets[0].ssid; pass = nets[0].pass;
     return true;
 }
-
-void StorageAdapter::saveWifiCredentials(const String &ssid, const String &pass) {
-    saveWifiNetwork(ssid, pass);
-}
+void StorageAdapter::saveWifiCredentials(const String &ssid, const String &pass) { saveWifiNetwork(ssid, pass); }
 
 void StorageAdapter::clearWifiCredentials() {
-    prefs.begin(PREFS_NAMESPACE, false);
-    prefs.remove(PREFS_KEY_STA_SSID);
-    prefs.remove(PREFS_KEY_STA_PASS);
-    prefs.remove(PREFS_KEY_WIFI_LIST);
-    prefs.end();
+    _cache.wifiNetworks.clear();
+    withPrefsWrite([](Preferences &p) {
+        p.remove(PREFS_KEY_STA_SSID); p.remove(PREFS_KEY_STA_PASS); p.remove(PREFS_KEY_WIFI_LIST);
+    });
+    persistSettingsFile();
     Serial.println("[STORAGE] Cleared all saved Wi-Fi credentials.");
 }
 
-bool StorageAdapter::loadSleepEnabled() {
-    prefs.begin(PREFS_NAMESPACE, true);
-    bool en = prefs.getBool(PREFS_KEY_SLEEP_EN, true);
-    prefs.end();
-    return en;
-}
-
+bool StorageAdapter::loadSleepEnabled() { if (!_cacheReady) loadCacheFromNvs(); return _cache.sleepEnabled; }
 void StorageAdapter::saveSleepEnabled(bool enabled) {
-    prefs.begin(PREFS_NAMESPACE, false);
-    prefs.putBool(PREFS_KEY_SLEEP_EN, enabled);
-    prefs.end();
+    _cache.sleepEnabled = enabled;
+    withPrefsWrite([enabled](Preferences &p) { p.putBool(PREFS_KEY_SLEEP_EN, enabled); });
+    persistSettingsFile();
 }
 
-bool StorageAdapter::loadS3WakeEnabled() {
-    prefs.begin(PREFS_NAMESPACE, true);
-    bool en = prefs.getBool(PREFS_KEY_S3_WAKE, false);
-    prefs.end();
-    return en;
-}
-
+bool StorageAdapter::loadS3WakeEnabled() { if (!_cacheReady) loadCacheFromNvs(); return _cache.s3WakeEnabled; }
 void StorageAdapter::saveS3WakeEnabled(bool enabled) {
-    prefs.begin(PREFS_NAMESPACE, false);
-    prefs.putBool(PREFS_KEY_S3_WAKE, enabled);
-    prefs.end();
+    _cache.s3WakeEnabled = enabled;
+    withPrefsWrite([enabled](Preferences &p) { p.putBool(PREFS_KEY_S3_WAKE, enabled); });
+    persistSettingsFile();
 }
 
-uint8_t StorageAdapter::loadFrontlight() {
-    prefs.begin(PREFS_NAMESPACE, true);
-    uint8_t lvl = prefs.getUChar(PREFS_KEY_FRONTLIGHT, DEFAULT_FRONTLIGHT);
-    prefs.end();
-    return lvl;
-}
-
+uint8_t StorageAdapter::loadFrontlight() { if (!_cacheReady) loadCacheFromNvs(); return _cache.frontlight; }
 void StorageAdapter::saveFrontlight(uint8_t level) {
-    prefs.begin(PREFS_NAMESPACE, false);
-    prefs.putUChar(PREFS_KEY_FRONTLIGHT, level);
-    prefs.end();
+    _cache.frontlight = level;
+    withPrefsWrite([level](Preferences &p) { p.putUChar(PREFS_KEY_FRONTLIGHT, level); });
+    persistSettingsFile();
 }
-
-namespace {
-
-uint8_t snapPresetPct(uint8_t pct) {
-    const int clamped = constrain(static_cast<int>(pct), FRONTLIGHT_STEP_PCT, 100);
-    const int snapped = ((clamped + FRONTLIGHT_STEP_PCT / 2) / FRONTLIGHT_STEP_PCT) * FRONTLIGHT_STEP_PCT;
-    return static_cast<uint8_t>(constrain(snapped, FRONTLIGHT_STEP_PCT, 100));
-}
-
-}  // namespace
 
 void StorageAdapter::loadLightPresets(uint8_t outPresets[LIGHT_PRESET_COUNT]) {
-    prefs.begin(PREFS_NAMESPACE, true);
-    outPresets[0] = snapPresetPct(prefs.getUChar(PREFS_KEY_LIGHT_P1, DEFAULT_LIGHT_PRESET_1));
-    outPresets[1] = snapPresetPct(prefs.getUChar(PREFS_KEY_LIGHT_P2, DEFAULT_LIGHT_PRESET_2));
-    outPresets[2] = snapPresetPct(prefs.getUChar(PREFS_KEY_LIGHT_P3, DEFAULT_LIGHT_PRESET_3));
-    prefs.end();
+    if (!_cacheReady) loadCacheFromNvs();
+    for (size_t i = 0; i < LIGHT_PRESET_COUNT; i++) outPresets[i] = _cache.lightPresets[i];
 }
-
 void StorageAdapter::saveLightPresets(const uint8_t presets[LIGHT_PRESET_COUNT]) {
-    prefs.begin(PREFS_NAMESPACE, false);
-    prefs.putUChar(PREFS_KEY_LIGHT_P1, snapPresetPct(presets[0]));
-    prefs.putUChar(PREFS_KEY_LIGHT_P2, snapPresetPct(presets[1]));
-    prefs.putUChar(PREFS_KEY_LIGHT_P3, snapPresetPct(presets[2]));
-    prefs.end();
+    for (size_t i = 0; i < LIGHT_PRESET_COUNT; i++) _cache.lightPresets[i] = SettingsFile::snapLightPresetPct(presets[i]);
+    withPrefsWrite([this](Preferences &p) {
+        p.putUChar(PREFS_KEY_LIGHT_P1, _cache.lightPresets[0]);
+        p.putUChar(PREFS_KEY_LIGHT_P2, _cache.lightPresets[1]);
+        p.putUChar(PREFS_KEY_LIGHT_P3, _cache.lightPresets[2]);
+    });
+    persistSettingsFile();
 }
 
-uint8_t StorageAdapter::loadLightSlot() {
-    prefs.begin(PREFS_NAMESPACE, true);
-    uint8_t slot = prefs.getUChar(PREFS_KEY_LIGHT_SLOT, 0);
-    prefs.end();
-    return (slot <= LIGHT_PRESET_COUNT) ? slot : 0;
-}
-
+uint8_t StorageAdapter::loadLightSlot() { if (!_cacheReady) loadCacheFromNvs(); return _cache.lightSlot; }
 void StorageAdapter::saveLightSlot(uint8_t slot) {
-    prefs.begin(PREFS_NAMESPACE, false);
-    prefs.putUChar(PREFS_KEY_LIGHT_SLOT, (slot <= LIGHT_PRESET_COUNT) ? slot : 0);
-    prefs.end();
+    _cache.lightSlot = (slot <= LIGHT_PRESET_COUNT) ? slot : 0;
+    withPrefsWrite([this](Preferences &p) { p.putUChar(PREFS_KEY_LIGHT_SLOT, _cache.lightSlot); });
+    persistSettingsFile();
 }

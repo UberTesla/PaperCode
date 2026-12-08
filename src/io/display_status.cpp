@@ -140,7 +140,9 @@ void DisplayManager::drawStatusBar(const StatusBarContext &ctx) {
     if (ctx.connBadge.length() > 0) {
         drawPill(UI_CONN_MIN_X, UI_PILL_Y, UI_CONN_MAX_X - UI_CONN_MIN_X, UI_PILL_H, ctx.connBadge, ctx.connInverted);
     } else {
-        String storText = ctx.isSD ? "SD" : "FLASH";
+        String storText = ctx.storageLabel.length() > 0 ? ctx.storageLabel : (ctx.isSD ? "SD" : "FLASH");
+        storText.toUpperCase();
+        if (storText == "NONE") storText = "NO FS";
         if (ctx.playlistName.length() > 0) storText += " | " + ctx.playlistName;
         drawCenteredText(storText, UI_STATUS_TEXT_Y, UI_CONN_MIN_X, UI_CONN_MAX_X, false, BBEP_BLACK);
     }

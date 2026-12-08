@@ -78,6 +78,42 @@ void DisplayManager::showWifiLanPortal(const String &ssid, const String &ip, con
     updateScreen();
 }
 
+void DisplayManager::showWifiPortalBridge(const String &staSsid, const String &staMac, const String &apSsid,
+                                          const String &apPass, const String &apIp, const String &portalSummary) {
+    if (!_initialized) return;
+    FASTEPD *epd = displayGetEpd();
+
+    epd->fillScreen(BBEP_WHITE);
+    epd->fillRect(0, 0, DISPLAY_WIDTH, UI_WIFI_HEADER_H, BBEP_BLACK);
+    drawCenteredText("CAPTIVE PORTAL - AP+STA BRIDGE", 17, 0, DISPLAY_WIDTH, false, BBEP_WHITE);
+    drawCenteredText("Accept portal for " + staSsid + "  |  MAC: " + staMac,
+                     UI_WIFI_SUB_Y, UI_TITLE_MIN_X, UI_TITLE_MAX_X, false, BBEP_BLACK);
+
+    epd->drawRect(UI_WIFI_LEFT_X, UI_WIFI_BOX_Y, UI_WIFI_BOX_W, UI_WIFI_BOX_H, BBEP_BLACK);
+    drawCenteredText("1. Join PaperCode AP", 125, UI_WIFI_LEFT_X, UI_WIFI_LEFT_X + UI_WIFI_BOX_W, false, BBEP_BLACK);
+    String wifiPayload = "WIFI:S:" + apSsid + ";T:WPA;P:" + apPass + ";;";
+    BarcodeEngine::renderQRCode(
+        wifiPayload, UI_WIFI_LEFT_X + (UI_WIFI_BOX_W - UI_WIFI_QR_SIZE) / 2, UI_WIFI_QR_Y,
+        UI_WIFI_QR_SIZE, UI_WIFI_QR_SIZE, displayRectCallback, epd
+    );
+    drawCenteredText("SSID: " + apSsid, 396, UI_WIFI_LEFT_X, UI_WIFI_LEFT_X + UI_WIFI_BOX_W, false, BBEP_BLACK);
+    drawCenteredText("Pass: " + apPass, 422, UI_WIFI_LEFT_X, UI_WIFI_LEFT_X + UI_WIFI_BOX_W, false, BBEP_BLACK);
+
+    epd->drawRect(UI_WIFI_RIGHT_X, UI_WIFI_BOX_Y, UI_WIFI_BOX_W, UI_WIFI_BOX_H, BBEP_BLACK);
+    drawCenteredText("2. Open Web App -> Wi-Fi", 125, UI_WIFI_RIGHT_X, UI_WIFI_RIGHT_X + UI_WIFI_BOX_W, false, BBEP_BLACK);
+    String urlPayload = "http://" + apIp;
+    BarcodeEngine::renderQRCode(
+        urlPayload, UI_WIFI_RIGHT_X + (UI_WIFI_BOX_W - UI_WIFI_QR_SIZE) / 2, UI_WIFI_QR_Y,
+        UI_WIFI_QR_SIZE, UI_WIFI_QR_SIZE, displayRectCallback, epd
+    );
+    drawCenteredText("Open: " + urlPayload, 396, UI_WIFI_RIGHT_X, UI_WIFI_RIGHT_X + UI_WIFI_BOX_W, false, BBEP_BLACK);
+    drawCenteredText(portalSummary.length() > 0 ? portalSummary : "Portal check active",
+                     422, UI_WIFI_RIGHT_X, UI_WIFI_RIGHT_X + UI_WIFI_BOX_W, false, BBEP_BLACK);
+
+    drawSyncFooter("Retry Portal");
+    updateScreen();
+}
+
 void DisplayManager::showBlePortal(const String &deviceName, const String &bleMac, bool connected, const String &companionUrl) {
     if (!_initialized) return;
     FASTEPD *epd = displayGetEpd();
