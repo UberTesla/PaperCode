@@ -5,21 +5,6 @@
 
 namespace {
 
-void drawEdBtn(FASTEPD *epd, int32_t x, int32_t y, int32_t w, int32_t h, const String &txt, bool inverted) {
-    if (inverted) epd->fillRect(x, y, w, h, BBEP_BLACK);
-    else {
-        epd->fillRect(x, y, w, h, BBEP_WHITE);
-        epd->drawRect(x, y, w, h, BBEP_BLACK);
-    }
-    epd->setFont(FONT_12x16);
-    BB_RECT rect = {0, 0, 0, 0};
-    epd->getStringBox(txt.c_str(), &rect);
-    int32_t tx = x + (w - rect.w) / 2;
-    if (tx < x + 4) tx = x + 4;
-    epd->setTextColor(inverted ? BBEP_WHITE : BBEP_BLACK, BBEP_TRANSPARENT);
-    epd->drawString(txt.c_str(), tx, y + (h - 16) / 2);
-}
-
 void drawFieldRow(FASTEPD *epd, int32_t y, const String &label, const String &val, const String &action) {
     epd->drawRect(20, y, DISPLAY_WIDTH - 40, 70, BBEP_BLACK);
     epd->setFont(FONT_12x16);
@@ -28,7 +13,7 @@ void drawFieldRow(FASTEPD *epd, int32_t y, const String &label, const String &va
     if (txt.length() > 54) txt = txt.substring(0, 51) + "...";
     epd->drawString(txt.c_str(), 36, y + 27);
     if (action.length() > 0) {
-        drawEdBtn(epd, 720, y + 11, 204, 48, action, false);
+        displayDrawButton(epd, 720, y + 11, 204, 48, action, false);
     }
 }
 
@@ -55,9 +40,9 @@ void DisplayManager::showEditor(const EditorViewState &view) {
         drawFieldRow(epd, 306, "Notes", view.item.notes, "Edit");
         drawFieldRow(epd, 386, "Counter", String(view.item.count), "Reset 0");
 
-        drawEdBtn(epd, 20, UI_KB_FOOT_Y, 280, UI_KB_FOOT_H, "Cancel", false);
-        drawEdBtn(epd, 320, UI_KB_FOOT_Y, 300, UI_KB_FOOT_H, "Save", true);
-        drawEdBtn(epd, 640, UI_KB_FOOT_Y, 300, UI_KB_FOOT_H, "Save + Queue", true);
+        displayDrawButton(epd, 20, UI_KB_FOOT_Y, 280, UI_KB_FOOT_H, "Cancel", false);
+        displayDrawButton(epd, 320, UI_KB_FOOT_Y, 300, UI_KB_FOOT_H, "Save", true);
+        displayDrawButton(epd, 640, UI_KB_FOOT_Y, 300, UI_KB_FOOT_H, "Save + Queue", true);
     } else {
         drawCenteredText(view.isNew ? "NEW PLAYLIST" : "EDIT PLAYLIST", 18, 20, DISPLAY_WIDTH - 20, false, BBEP_WHITE);
         drawFieldRow(epd, 64, "Name", view.playlist.name, "Rename");
@@ -87,10 +72,10 @@ void DisplayManager::showEditor(const EditorViewState &view) {
         char pgLbl[20];
         snprintf(pgLbl, sizeof(pgLbl), "< %u/%u", static_cast<unsigned int>(view.page + 1),
                  static_cast<unsigned int>(totalPages));
-        drawEdBtn(epd, 20, UI_KB_FOOT_Y, 210, UI_KB_FOOT_H, pgLbl, false);
-        drawEdBtn(epd, 245, UI_KB_FOOT_Y, 220, UI_KB_FOOT_H, "Cancel", false);
-        drawEdBtn(epd, 480, UI_KB_FOOT_Y, 230, UI_KB_FOOT_H, "Save", true);
-        drawEdBtn(epd, 725, UI_KB_FOOT_Y, 215, UI_KB_FOOT_H, "Page >", false);
+        displayDrawButton(epd, 20, UI_KB_FOOT_Y, 210, UI_KB_FOOT_H, pgLbl, false, view.page == 0);
+        displayDrawButton(epd, 245, UI_KB_FOOT_Y, 220, UI_KB_FOOT_H, "Cancel", false);
+        displayDrawButton(epd, 480, UI_KB_FOOT_Y, 230, UI_KB_FOOT_H, "Save", true);
+        displayDrawButton(epd, 725, UI_KB_FOOT_Y, 215, UI_KB_FOOT_H, "Page >", false, (view.page + 1) >= totalPages);
     }
 
     updateScreen();

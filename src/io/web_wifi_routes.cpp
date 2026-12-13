@@ -29,8 +29,8 @@ void BarcodeWebServer::startSoftApOnly() {
     _running = true;
 }
 
-bool BarcodeWebServer::startStaOrFallback() {
-    const String targetSsid = _targetSsid;
+bool BarcodeWebServer::startStaOnly(const String &preferredSsid, String &outFailedSsid) {
+    const String targetSsid = (preferredSsid.length() > 0) ? preferredSsid : _targetSsid;
     if (_running) stop();
     _portalBridgeAp = false;
     _shouldExitWifi = false;
@@ -41,16 +41,19 @@ bool BarcodeWebServer::startStaOrFallback() {
     _targetSsid = "";
     _lastClientMs = 0;
     PortalProbe.reset();
+    outFailedSsid = "";
 
     const std::vector<SavedWifiNetwork> saved = Storage.loadSavedWifiNetworks();
     bool connectedSta = false;
 
     if (targetSsid.length() > 0) {
+        outFailedSsid = targetSsid;
         String pass;
         if (Storage.findSavedWifiPassword(targetSsid, pass)) {
             connectedSta = startSta(targetSsid, pass);
         }
     } else if (saved.size() == 1) {
+        outFailedSsid = saved[0].ssid;
         connectedSta = startSta(saved[0].ssid, saved[0].pass);
     } else if (saved.size() > 1) {
         WiFi.mode(WIFI_STA);
@@ -78,23 +81,39 @@ bool BarcodeWebServer::startStaOrFallback() {
             }
         }
         for (const auto &m : matches) {
+            if (outFailedSsid.length() == 0) outFailedSsid = saved[m.idx].ssid;
             if (startSta(saved[m.idx].ssid, saved[m.idx].pass)) {
                 connectedSta = true;
                 break;
             }
         }
         if (!connectedSta && matches.empty()) {
+            outFailedSsid = saved[0].ssid;
             connectedSta = startSta(saved[0].ssid, saved[0].pass);
         }
     }
 
     if (!connectedSta) {
-        startSoftAp();
+        WiFi.disconnect(true);
+        WiFi.mode(WIFI_OFF);
+        return false;
     }
+
+    outFailedSsid = "";
     registerHandlers();
     _server.begin();
     _running = true;
-    return connectedSta;
+    return true;
+}
+
+bool BarcodeWebServer::startStaOrFallback() {
+    String failedSsid;
+    if (startStaOnly("", failedSsid)) return true;
+    startSoftAp();
+    registerHandlers();
+    _server.begin();
+    _running = true;
+    return false;
 }
 
 bool BarcodeWebServer::startSta(const String &ssid, const String &pass) {

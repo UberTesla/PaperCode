@@ -19,7 +19,8 @@ enum EditorField {
 };
 
 enum EditorResult {
-    ED_STAY = 0,
+    ED_NONE = 0,
+    ED_STAY,
     ED_OPEN_KEYBOARD,
     ED_DONE,
     ED_CANCEL

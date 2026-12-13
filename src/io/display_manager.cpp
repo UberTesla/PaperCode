@@ -153,21 +153,14 @@ void DisplayManager::drawCounterWidget(int32_t count) {
                         UI_COUNTER_X + UI_COUNTER_DEC_W + 4, UI_COUNTER_X + UI_COUNTER_W - 4, BBEP_BLACK);
 }
 
-void DisplayManager::drawNavigationBar() {
+void DisplayManager::drawNavigationBar(bool canPage) {
     epaper.drawLine(0, UI_NAV_TOP_Y, DISPLAY_WIDTH - 1, UI_NAV_TOP_Y, BBEP_BLACK);
     epaper.fillRect(0, UI_NAV_TOP_Y + 1, DISPLAY_WIDTH, DISPLAY_HEIGHT - UI_NAV_TOP_Y - 1, BBEP_WHITE);
 
-    epaper.drawRect(UI_NAV4_PREV_X, UI_NAV_BTN_Y, UI_NAV4_PREV_W, UI_NAV_BTN_H, BBEP_BLACK);
-    drawCenteredText("< Prev", UI_NAV_TEXT_Y, UI_NAV4_PREV_X, UI_NAV4_PREV_X + UI_NAV4_PREV_W, false, BBEP_BLACK);
-
-    epaper.drawRect(UI_NAV4_LIB_X, UI_NAV_BTN_Y, UI_NAV4_LIB_W, UI_NAV_BTN_H, BBEP_BLACK);
-    drawCenteredText("Library", UI_NAV_TEXT_Y, UI_NAV4_LIB_X, UI_NAV4_LIB_X + UI_NAV4_LIB_W, false, BBEP_BLACK);
-
-    epaper.drawRect(UI_NAV4_SYNC_X, UI_NAV_BTN_Y, UI_NAV4_SYNC_W, UI_NAV_BTN_H, BBEP_BLACK);
-    drawCenteredText("Sync (2x S3)", UI_NAV_TEXT_Y, UI_NAV4_SYNC_X, UI_NAV4_SYNC_X + UI_NAV4_SYNC_W, false, BBEP_BLACK);
-
-    epaper.drawRect(UI_NAV4_NEXT_X, UI_NAV_BTN_Y, UI_NAV4_NEXT_W, UI_NAV_BTN_H, BBEP_BLACK);
-    drawCenteredText("Next > (S3)", UI_NAV_TEXT_Y, UI_NAV4_NEXT_X, UI_NAV4_NEXT_X + UI_NAV4_NEXT_W, false, BBEP_BLACK);
+    displayDrawButton(&epaper, UI_NAV4_PREV_X, UI_NAV_BTN_Y, UI_NAV4_PREV_W, UI_NAV_BTN_H, "< Prev", false, !canPage);
+    displayDrawButton(&epaper, UI_NAV4_LIB_X, UI_NAV_BTN_Y, UI_NAV4_LIB_W, UI_NAV_BTN_H, "Library", false);
+    displayDrawButton(&epaper, UI_NAV4_SYNC_X, UI_NAV_BTN_Y, UI_NAV4_SYNC_W, UI_NAV_BTN_H, "Sync (2x S3)", false);
+    displayDrawButton(&epaper, UI_NAV4_NEXT_X, UI_NAV_BTN_Y, UI_NAV4_NEXT_W, UI_NAV_BTN_H, "Next > (S3)", false, !canPage);
 }
 
 void DisplayManager::drawSyncFooter(const String &centerLabel) {
@@ -228,7 +221,7 @@ void DisplayManager::showBarcode(const BarcodeItem &item, const StatusBarContext
     }
 
     drawCounterWidget(item.count);
-    drawNavigationBar();
+    drawNavigationBar(status.total > 1);
     updateScreen();
 }
 

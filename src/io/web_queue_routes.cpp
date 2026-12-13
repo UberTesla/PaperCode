@@ -173,8 +173,9 @@ void BarcodeWebServer::handleSave() {
 
 void BarcodeWebServer::handleExport() {
     touchClientActivity();
-    _server.sendHeader("Content-Disposition", "attachment; filename=\"barcodes.json\"");
-    _server.send(200, "application/json", Queue.exportJson());
+    const bool includeSettings = (_server.arg("settings") == "1" || _server.arg("settings") == "true");
+    _server.sendHeader("Content-Disposition", "attachment; filename=\"papercode-backup.json\"");
+    _server.send(200, "application/json", Storage.exportBackupJson(Queue.exportJson(), includeSettings, false));
 }
 
 void BarcodeWebServer::handleImport() {
@@ -183,7 +184,24 @@ void BarcodeWebServer::handleImport() {
         _server.send(400, "application/json", "{\"error\":\"Missing body\"}");
         return;
     }
-    if (Queue.importJson(_server.arg("plain"))) {
+    bool merge = (_server.arg("merge") == "1" || _server.arg("merge") == "true");
+    bool importSettings = (_server.arg("settings") == "1" || _server.arg("settings") == "true");
+    String payload = _server.arg("plain");
+
+    JsonDocument doc;
+    if (!deserializeJson(doc, payload) && doc.is<JsonObject>() &&
+        (doc["data"].is<JsonObject>() || doc["data"].is<JsonArray>())) {
+        merge = doc["merge"] | merge;
+        importSettings = doc["importSettings"] | importSettings;
+        payload = "";
+        serializeJson(doc["data"], payload);
+    }
+
+    if (Queue.importJson(payload, merge)) {
+        _needsPreview = true;
+        if (importSettings && Storage.importSettingsFromBackupJson(payload)) {
+            _needsSettingsRefresh = true;
+        }
         _server.send(200, "application/json", "{\"success\":true}");
     } else {
         _server.send(400, "application/json", "{\"error\":\"Import failed\"}");

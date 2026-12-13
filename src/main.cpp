@@ -10,6 +10,7 @@
 #include "io/browser_controller.h"
 #include "io/editor_controller.h"
 #include "io/keyboard_controller.h"
+#include "io/wifi_picker_controller.h"
 #include "io/device_identity.h"
 #include "io/web_server.h"
 #include "io/ble_manager.h"
@@ -17,11 +18,13 @@
 #include "io/wifi_portal_probe.h"
 #include "io/status_context.h"
 
-enum ActiveView { VIEW_BARCODE = 0, VIEW_PORTAL, VIEW_BROWSER, VIEW_EDITOR, VIEW_KEYBOARD };
+enum ActiveView { VIEW_BARCODE = 0, VIEW_PORTAL, VIEW_BROWSER, VIEW_EDITOR, VIEW_KEYBOARD, VIEW_WIFI_PICKER };
+enum KeyboardOwner { KB_OWNER_EDITOR = 0, KB_OWNER_WIFI_PICKER };
 
 static uint32_t lastActivityTime = 0, lastInputActivityTime = 0, lastPowerPollTime = 0;
 static SyncMode syncMode = SYNC_OFF;
 static ActiveView activeView = VIEW_BARCODE;
+static KeyboardOwner kbOwner = KB_OWNER_EDITOR;
 static bool sleepEnabled = true, autoDimEnabled = DEFAULT_AUTO_DIM_EN, s3WakeEnabled = false;
 static bool lastWifiClientActive = false, lastUsbActive = false;
 static bool bootWasPressed = false;
@@ -63,6 +66,12 @@ static void refreshEditor() {
     lastActivityTime = millis();
 }
 
+static void refreshWifiPicker() {
+    activeView = VIEW_WIFI_PICKER;
+    Display.showWifiPicker(WifiPicker.buildViewState());
+    lastActivityTime = millis();
+}
+
 static void showActiveWifiPortal() {
     activeView = VIEW_PORTAL;
     lastWifiClientActive = WebManager.hasActiveClient();
@@ -98,16 +107,24 @@ static void enterWifiApMode() {
     lastActivityTime = millis();
 }
 
-static void enterWifiLanMode() {
+static void enterWifiLanMode(const String &preferredSsid = "") {
     BleSync.stop();
     const auto nets = Storage.loadSavedWifiNetworks();
-    if (!nets.empty()) {
+    if (preferredSsid.length() > 0) {
+        Display.showMessage("Connecting Wi-Fi...", preferredSsid);
+    } else if (!nets.empty()) {
         Display.showMessage("Connecting Wi-Fi...",
                             nets.size() > 1 ? ("Scanning " + String(nets.size()) + " saved") : nets[0].ssid);
     }
-    const bool sta = WebManager.startStaOrFallback();
-    syncMode = sta ? SYNC_WIFI_STA : SYNC_WIFI_AP;
-    showActiveWifiPortal();
+    String failedSsid;
+    if (WebManager.startStaOnly(preferredSsid, failedSsid)) {
+        syncMode = SYNC_WIFI_STA;
+        showActiveWifiPortal();
+    } else {
+        syncMode = SYNC_OFF;
+        WifiPicker.open(failedSsid);
+        refreshWifiPicker();
+    }
     lastActivityTime = millis();
 }
 
@@ -195,24 +212,65 @@ static void handleTouchInput() {
     if (activeView == VIEW_KEYBOARD) {
         KeyboardResult res = Keyboard.handleTap(px, py);
         if (res == KB_STAY) { Display.showKeyboard(Keyboard.buildViewState()); return; }
+        if (kbOwner == KB_OWNER_WIFI_PICKER) {
+            if (res == KB_SAVE) {
+                WifiPickerResult wres = WifiPicker.applyKeyboardValue(Keyboard.getText());
+                if (wres == WP_OPEN_KEYBOARD) {
+                    Keyboard.open(WifiPicker.getKeyboardPrompt(), WifiPicker.getKeyboardInitialValue(),
+                                  WifiPicker.getKeyboardMaxLen());
+                    Display.showKeyboard(Keyboard.buildViewState());
+                    return;
+                }
+                if (wres == WP_CONNECT_SSID) {
+                    enterWifiLanMode(WifiPicker.getSelectedSsid());
+                    return;
+                }
+            } else {
+                WifiPicker.cancelKeyboard();
+            }
+            refreshWifiPicker();
+            return;
+        }
         if (res == KB_SAVE) Editor.applyKeyboardValue(Keyboard.getText());
         refreshEditor();
         return;
     }
     if (activeView == VIEW_EDITOR) {
         EditorResult res = Editor.handleTap(px, py);
+        if (res == ED_NONE) return;
         if (res == ED_STAY) refreshEditor();
         else if (res == ED_OPEN_KEYBOARD) {
+            kbOwner = KB_OWNER_EDITOR;
             Keyboard.open(Editor.getKeyboardPrompt(), Editor.getKeyboardInitialValue(), Editor.getKeyboardMaxLen());
             activeView = VIEW_KEYBOARD;
             Display.showKeyboard(Keyboard.buildViewState());
         } else refreshBrowser();
         return;
     }
+    if (activeView == VIEW_WIFI_PICKER) {
+        WifiPickerResult res = WifiPicker.handleTap(px, py);
+        if (res == WP_NONE) return;
+        if (res == WP_STAY) refreshWifiPicker();
+        else if (res == WP_CONNECT_SSID) enterWifiLanMode(WifiPicker.getSelectedSsid());
+        else if (res == WP_SCAN_NEARBY) {
+            Display.showMessage("Scanning Wi-Fi...", "Searching nearby networks");
+            WifiPicker.runScan();
+            refreshWifiPicker();
+        } else if (res == WP_OPEN_KEYBOARD) {
+            kbOwner = KB_OWNER_WIFI_PICKER;
+            Keyboard.open(WifiPicker.getKeyboardPrompt(), WifiPicker.getKeyboardInitialValue(),
+                          WifiPicker.getKeyboardMaxLen());
+            activeView = VIEW_KEYBOARD;
+            Display.showKeyboard(Keyboard.buildViewState());
+        } else if (res == WP_FALLBACK_AP) enterWifiApMode();
+        else refreshActiveBarcode();
+        return;
+    }
     if (activeView == VIEW_BROWSER) {
         BrowserResult res = Browser.handleTap(px, py, sleepEnabled, autoDimEnabled, s3WakeEnabled, wokeAutoDim);
         if (res == BR_NONE) return;
         if (res == BR_STAY) refreshBrowser();
+        else if (res == BR_SETTINGS_RESTORED) { syncSettingsFromStorage(); refreshBrowser(); }
         else if (res == BR_CLOSE_SHOW_BARCODE) refreshActiveBarcode();
         else if (res == BR_NEW_BARCODE) { Editor.openNewBarcode(); refreshEditor(); }
         else if (res == BR_EDIT_BARCODE) { Editor.openEditBarcode(Browser.getTargetId()); refreshEditor(); }
@@ -228,6 +286,7 @@ static void handleTouchInput() {
     const TouchAction action = (activeView == VIEW_PORTAL) ? Touch.mapPortalTap(px, py) : Touch.mapBarcodeTap(px, py);
     if (action == TOUCH_PREV || action == TOUCH_NEXT) {
         if (syncMode != SYNC_OFF) { leavePortalOrExitSync(); return; }
+        if (Queue.count() <= 1) return;
         if (action == TOUCH_PREV) Queue.prev(); else Queue.next();
         refreshActiveBarcode();
     } else if (action == TOUCH_MENU) {
@@ -259,10 +318,23 @@ static void handleTouchInput() {
     }
 }
 
+static void applyPowerSettingsFromStorage() {
+    uint8_t presets[LIGHT_PRESET_COUNT];
+    Storage.loadLightPresets(presets);
+    Power.setLightPresets(presets);
+    const uint8_t savedSlot = Storage.loadLightSlot(), savedPwm = Storage.loadFrontlight();
+    if (savedPwm == 0) Power.selectLightSlot(0);
+    else if (savedSlot >= 1 && savedSlot <= LIGHT_PRESET_COUNT) {
+        Power.selectLightSlot(savedSlot);
+        if (Power.getFrontlight() != savedPwm) Power.setFrontlight(savedPwm);
+    } else Power.setFrontlight(savedPwm);
+}
+
 static void syncSettingsFromStorage() {
     sleepEnabled = Storage.loadSleepEnabled();
     autoDimEnabled = Storage.loadAutoDimEnabled();
     s3WakeEnabled = Storage.loadS3WakeEnabled();
+    applyPowerSettingsFromStorage();
     lastInputActivityTime = millis();
     Power.wakeAutoDim();
     if (activeView == VIEW_BARCODE) refreshActiveBarcode();
@@ -277,15 +349,7 @@ void setup() {
     sleepEnabled = Storage.loadSleepEnabled();
     autoDimEnabled = Storage.loadAutoDimEnabled();
     s3WakeEnabled = Storage.loadS3WakeEnabled();
-    uint8_t presets[LIGHT_PRESET_COUNT];
-    Storage.loadLightPresets(presets);
-    Power.setLightPresets(presets);
-    const uint8_t savedSlot = Storage.loadLightSlot(), savedPwm = Storage.loadFrontlight();
-    if (savedPwm == 0) Power.selectLightSlot(0);
-    else if (savedSlot >= 1 && savedSlot <= LIGHT_PRESET_COUNT) {
-        Power.selectLightSlot(savedSlot);
-        if (Power.getFrontlight() != savedPwm) Power.setFrontlight(savedPwm);
-    } else Power.setFrontlight(savedPwm);
+    applyPowerSettingsFromStorage();
 
     Queue.begin(); Touch.begin();
     if (Power.wasWokenByButton()) {

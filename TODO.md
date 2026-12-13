@@ -25,3 +25,7 @@
 - [x] still wont reboot into m5 from menu option.
 - [x] Autodim (step down to 5% after 30s, off after 60s, with Settings toggle)
 - [x] If backlight is off when button is pressed, turn it on without adjusting level.
+- [x] Grey out page buttons if not relevant (dithered disabled state on 1-bit e-ink)
+- [x] Add option to export and import (on-device SD backup/restore + Web UI/PWA Merge vs Replace + optional settings)
+- [x] On Wi-Fi LAN connection failure, show on-device chooser to pick saved network, scan/enter another, or fall back to AP
+

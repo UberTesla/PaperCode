@@ -36,5 +36,8 @@ namespace SettingsFile {
 uint8_t snapLightPresetPct(int pct);
 bool load(fs::FS &fs, PersistedSettings &out);
 bool save(fs::FS &fs, const PersistedSettings &settings);
+String buildBackupJson(const String &queueJson, const PersistedSettings &settings,
+                       bool includeSettings, bool includeWifi);
+bool applySettingsFromBackupJson(const String &backupJson, PersistedSettings &ioSettings);
 
 }  // namespace SettingsFile

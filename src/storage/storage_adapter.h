@@ -43,6 +43,12 @@ public:
     uint8_t loadLightSlot();
     void saveLightSlot(uint8_t slot);
 
+    String exportBackupJson(const String &queueJson, bool includeSettings, bool includeWifi = false);
+    bool exportBackupToFile(const String &queueJson, bool includeSettings = true);
+    bool readBackupFromFile(String &outJson);
+    bool hasBackupFile();
+    bool importSettingsFromBackupJson(const String &jsonStr);
+
     bool isSDCard() const { return _isSD; }
     bool isMounted() const { return _mounted; }
     const char *storageLabel() const { return _isSD ? "SD" : (_mounted ? "Flash" : "None"); }

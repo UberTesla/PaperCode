@@ -141,11 +141,14 @@ EditorResult EditorController::handlePlaylistTap(int16_t px, int16_t py) {
     const size_t totalPages = max<size_t>(1, (_pool.size() + perPage - 1) / perPage);
 
     if (py >= UI_KB_FOOT_Y) {
-        if (px < 238) { if (_page > 0) _page--; return ED_STAY; }
+        if (px < 238) {
+            if (_page > 0) { _page--; return ED_STAY; }
+            return ED_NONE;
+        }
         if (px < 475) return ED_CANCEL;
         if (px < 720) { Queue.upsertPlaylist(_playlist); return ED_DONE; }
-        if ((_page + 1) < totalPages) _page++;
-        return ED_STAY;
+        if ((_page + 1) < totalPages) { _page++; return ED_STAY; }
+        return ED_NONE;
     }
 
     if (py >= 64 && py <= 128) {

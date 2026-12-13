@@ -6,21 +6,6 @@
 
 namespace {
 
-void drawActionBtn(FASTEPD *epd, int32_t x, int32_t y, int32_t w, int32_t h, const String &txt, bool inverted) {
-    if (inverted) epd->fillRect(x, y, w, h, BBEP_BLACK);
-    else {
-        epd->fillRect(x, y, w, h, BBEP_WHITE);
-        epd->drawRect(x, y, w, h, BBEP_BLACK);
-    }
-    epd->setFont(FONT_12x16);
-    BB_RECT rect = {0, 0, 0, 0};
-    epd->getStringBox(txt.c_str(), &rect);
-    int32_t tx = x + (w - rect.w) / 2;
-    if (tx < x + 4) tx = x + 4;
-    epd->setTextColor(inverted ? BBEP_WHITE : BBEP_BLACK, BBEP_TRANSPARENT);
-    epd->drawString(txt.c_str(), tx, y + (h - 16) / 2);
-}
-
 String clipText(FASTEPD *epd, const String &s, int32_t maxW) {
     String out = s;
     epd->setFont(FONT_12x16);
@@ -40,9 +25,9 @@ void drawListFooter(FASTEPD *epd, size_t page, size_t totalItems, const String &
 
     char prevLbl[24];
     snprintf(prevLbl, sizeof(prevLbl), "< Page (%u/%u)", static_cast<unsigned int>(page + 1), static_cast<unsigned int>(totalPages));
-    drawActionBtn(epd, UI_NAV_PREV_X, UI_NAV_BTN_Y, UI_NAV_PREV_W, UI_NAV_BTN_H, prevLbl, false);
-    drawActionBtn(epd, UI_NAV_MENU_X, UI_NAV_BTN_Y, UI_NAV_MENU_W, UI_NAV_BTN_H, midLabel, false);
-    drawActionBtn(epd, UI_NAV_NEXT_X, UI_NAV_BTN_Y, UI_NAV_NEXT_W, UI_NAV_BTN_H, "Page >", false);
+    displayDrawButton(epd, UI_NAV_PREV_X, UI_NAV_BTN_Y, UI_NAV_PREV_W, UI_NAV_BTN_H, prevLbl, false, page == 0);
+    displayDrawButton(epd, UI_NAV_MENU_X, UI_NAV_BTN_Y, UI_NAV_MENU_W, UI_NAV_BTN_H, midLabel, false);
+    displayDrawButton(epd, UI_NAV_NEXT_X, UI_NAV_BTN_Y, UI_NAV_NEXT_W, UI_NAV_BTN_H, "Page >", false, (page + 1) >= totalPages);
 }
 
 void drawQueueTab(FASTEPD *epd, const BrowserViewState &view) {
@@ -74,9 +59,9 @@ void drawQueueTab(FASTEPD *epd, const BrowserViewState &view) {
         epd->drawString(clipText(epd, item.code, 520).c_str(), UI_BR_ROW_X + 18, ry + 44);
 
         const int32_t by = ry + 15;
-        drawActionBtn(epd, UI_BR_Q_UP_MIN_X, by, UI_BR_Q_UP_MAX_X - UI_BR_Q_UP_MIN_X, 48, "Up", false);
-        drawActionBtn(epd, UI_BR_Q_DN_MIN_X, by, UI_BR_Q_DN_MAX_X - UI_BR_Q_DN_MIN_X, 48, "Dn", false);
-        drawActionBtn(epd, UI_BR_Q_REM_MIN_X, by, UI_BR_Q_REM_MAX_X - UI_BR_Q_REM_MIN_X, 48, "Rem", false);
+        displayDrawButton(epd, UI_BR_Q_UP_MIN_X, by, UI_BR_Q_UP_MAX_X - UI_BR_Q_UP_MIN_X, 48, "Up", false, idx == 0);
+        displayDrawButton(epd, UI_BR_Q_DN_MIN_X, by, UI_BR_Q_DN_MAX_X - UI_BR_Q_DN_MIN_X, 48, "Dn", false, (idx + 1) >= total);
+        displayDrawButton(epd, UI_BR_Q_REM_MIN_X, by, UI_BR_Q_REM_MAX_X - UI_BR_Q_REM_MIN_X, 48, "Rem", false);
     }
     drawListFooter(epd, view.page, total, "Clear Queue");
 }
@@ -107,9 +92,9 @@ void drawLibraryTab(FASTEPD *epd, const BrowserViewState &view) {
 
         const int32_t by = ry + 15;
         const bool confirmDel = (view.confirmDeleteIdx == static_cast<int>(r));
-        drawActionBtn(epd, UI_BR_L_ADD_MIN_X, by, UI_BR_L_ADD_MAX_X - UI_BR_L_ADD_MIN_X, 48, "+ Queue", false);
-        drawActionBtn(epd, UI_BR_L_EDIT_MIN_X, by, UI_BR_L_EDIT_MAX_X - UI_BR_L_EDIT_MIN_X, 48, "Edit", false);
-        drawActionBtn(epd, UI_BR_L_DEL_MIN_X, by, UI_BR_L_DEL_MAX_X - UI_BR_L_DEL_MIN_X, 48, confirmDel ? "Sure?" : "Del", confirmDel);
+        displayDrawButton(epd, UI_BR_L_ADD_MIN_X, by, UI_BR_L_ADD_MAX_X - UI_BR_L_ADD_MIN_X, 48, "+ Queue", false);
+        displayDrawButton(epd, UI_BR_L_EDIT_MIN_X, by, UI_BR_L_EDIT_MAX_X - UI_BR_L_EDIT_MIN_X, 48, "Edit", false);
+        displayDrawButton(epd, UI_BR_L_DEL_MIN_X, by, UI_BR_L_DEL_MAX_X - UI_BR_L_DEL_MIN_X, 48, confirmDel ? "Sure?" : "Del", confirmDel);
     }
     drawListFooter(epd, view.page, lib.size(), "+ New Barcode");
 }
@@ -140,10 +125,10 @@ void drawPlaylistsTab(FASTEPD *epd, const BrowserViewState &view) {
 
             const int32_t by = ry + 15;
             const bool confirmDel = (view.confirmDeleteIdx == static_cast<int>(r));
-            drawActionBtn(epd, UI_BR_P_LOAD_MIN_X, by, UI_BR_P_LOAD_MAX_X - UI_BR_P_LOAD_MIN_X, 48, "Load", isActive);
-            drawActionBtn(epd, UI_BR_P_ADD_MIN_X, by, UI_BR_P_ADD_MAX_X - UI_BR_P_ADD_MIN_X, 48, "+Add", false);
-            drawActionBtn(epd, UI_BR_P_EDIT_MIN_X, by, UI_BR_P_EDIT_MAX_X - UI_BR_P_EDIT_MIN_X, 48, "Edit", false);
-            drawActionBtn(epd, UI_BR_P_DEL_MIN_X, by, UI_BR_P_DEL_MAX_X - UI_BR_P_DEL_MIN_X, 48, confirmDel ? "Sure?" : "Del", confirmDel);
+            displayDrawButton(epd, UI_BR_P_LOAD_MIN_X, by, UI_BR_P_LOAD_MAX_X - UI_BR_P_LOAD_MIN_X, 48, "Load", isActive);
+            displayDrawButton(epd, UI_BR_P_ADD_MIN_X, by, UI_BR_P_ADD_MAX_X - UI_BR_P_ADD_MIN_X, 48, "+Add", false);
+            displayDrawButton(epd, UI_BR_P_EDIT_MIN_X, by, UI_BR_P_EDIT_MAX_X - UI_BR_P_EDIT_MIN_X, 48, "Edit", false);
+            displayDrawButton(epd, UI_BR_P_DEL_MIN_X, by, UI_BR_P_DEL_MAX_X - UI_BR_P_DEL_MIN_X, 48, confirmDel ? "Sure?" : "Del", confirmDel);
         }
     }
 
@@ -152,10 +137,10 @@ void drawPlaylistsTab(FASTEPD *epd, const BrowserViewState &view) {
     snprintf(pgLbl, sizeof(pgLbl), "< %u/%u", static_cast<unsigned int>(view.page + 1), static_cast<unsigned int>(totalPages));
     epd->drawLine(0, UI_NAV_TOP_Y, DISPLAY_WIDTH - 1, UI_NAV_TOP_Y, BBEP_BLACK);
     epd->fillRect(0, UI_NAV_TOP_Y + 1, DISPLAY_WIDTH, DISPLAY_HEIGHT - UI_NAV_TOP_Y - 1, BBEP_WHITE);
-    drawActionBtn(epd, UI_NAV4_PREV_X, UI_NAV_BTN_Y, UI_NAV4_PREV_W, UI_NAV_BTN_H, pgLbl, false);
-    drawActionBtn(epd, UI_NAV4_LIB_X, UI_NAV_BTN_Y, UI_NAV4_LIB_W, UI_NAV_BTN_H, "+ New Playlist", false);
-    drawActionBtn(epd, UI_NAV4_SYNC_X, UI_NAV_BTN_Y, UI_NAV4_SYNC_W, UI_NAV_BTN_H, "Save Q as PL", false);
-    drawActionBtn(epd, UI_NAV4_NEXT_X, UI_NAV_BTN_Y, UI_NAV4_NEXT_W, UI_NAV_BTN_H, "Page >", false);
+    displayDrawButton(epd, UI_NAV4_PREV_X, UI_NAV_BTN_Y, UI_NAV4_PREV_W, UI_NAV_BTN_H, pgLbl, false, view.page == 0);
+    displayDrawButton(epd, UI_NAV4_LIB_X, UI_NAV_BTN_Y, UI_NAV4_LIB_W, UI_NAV_BTN_H, "+ New Playlist", false);
+    displayDrawButton(epd, UI_NAV4_SYNC_X, UI_NAV_BTN_Y, UI_NAV4_SYNC_W, UI_NAV_BTN_H, "Save Q as PL", false, Queue.count() == 0);
+    displayDrawButton(epd, UI_NAV4_NEXT_X, UI_NAV_BTN_Y, UI_NAV4_NEXT_W, UI_NAV_BTN_H, "Page >", false, (view.page + 1) >= totalPages);
 }
 
 void drawSettingsTab(FASTEPD *epd, const BrowserViewState &view) {
@@ -165,10 +150,10 @@ void drawSettingsTab(FASTEPD *epd, const BrowserViewState &view) {
     snprintf(s1, sizeof(s1), "1:Low %u%%", static_cast<unsigned int>(view.lightPresets[0]));
     snprintf(s2, sizeof(s2), "2:Med %u%%", static_cast<unsigned int>(view.lightPresets[1]));
     snprintf(s3, sizeof(s3), "3:Hi %u%%", static_cast<unsigned int>(view.lightPresets[2]));
-    drawActionBtn(epd, UI_SET_SLOT0_X, UI_SET_SLOT_Y, UI_SET_SLOT0_W, UI_SET_SLOT_H, "Off (0%)", view.lightSlot == 0);
-    drawActionBtn(epd, UI_SET_SLOT1_X, UI_SET_SLOT_Y, UI_SET_SLOT1_W, UI_SET_SLOT_H, s1, view.lightSlot == 1);
-    drawActionBtn(epd, UI_SET_SLOT2_X, UI_SET_SLOT_Y, UI_SET_SLOT2_W, UI_SET_SLOT_H, s2, view.lightSlot == 2);
-    drawActionBtn(epd, UI_SET_SLOT3_X, UI_SET_SLOT_Y, UI_SET_SLOT3_W, UI_SET_SLOT_H, s3, view.lightSlot == 3);
+    displayDrawButton(epd, UI_SET_SLOT0_X, UI_SET_SLOT_Y, UI_SET_SLOT0_W, UI_SET_SLOT_H, "Off (0%)", view.lightSlot == 0);
+    displayDrawButton(epd, UI_SET_SLOT1_X, UI_SET_SLOT_Y, UI_SET_SLOT1_W, UI_SET_SLOT_H, s1, view.lightSlot == 1);
+    displayDrawButton(epd, UI_SET_SLOT2_X, UI_SET_SLOT_Y, UI_SET_SLOT2_W, UI_SET_SLOT_H, s2, view.lightSlot == 2);
+    displayDrawButton(epd, UI_SET_SLOT3_X, UI_SET_SLOT_Y, UI_SET_SLOT3_W, UI_SET_SLOT_H, s3, view.lightSlot == 3);
 
     const int activeSegs = view.lightPct / FRONTLIGHT_STEP_PCT;
     const int segW = UI_SET_BAR_W / UI_SET_BAR_STEPS;
@@ -178,35 +163,41 @@ void drawSettingsTab(FASTEPD *epd, const BrowserViewState &view) {
         else epd->drawRect(sx, UI_SET_BAR_Y, segW - 4, UI_SET_BAR_H, BBEP_BLACK);
     }
 
-    drawActionBtn(epd, UI_SET_BTN_DEC_X, UI_SET_STEP_BTN_Y, UI_SET_BTN_DEC_W, UI_SET_STEP_BTN_H, "- 5%", false);
-    drawActionBtn(epd, UI_SET_BTN_INC_X, UI_SET_STEP_BTN_Y, UI_SET_BTN_INC_W, UI_SET_STEP_BTN_H, "+ 5%", false);
-    drawActionBtn(epd, UI_SET_BTN_MAX_X, UI_SET_STEP_BTN_Y, UI_SET_BTN_MAX_W, UI_SET_STEP_BTN_H, "100%", view.lightPct == 100);
-    drawActionBtn(epd, UI_SET_BTN_RST_X, UI_SET_STEP_BTN_Y, UI_SET_BTN_RST_W, UI_SET_STEP_BTN_H, "Defaults", false);
+    displayDrawButton(epd, UI_SET_BTN_DEC_X, UI_SET_STEP_BTN_Y, UI_SET_BTN_DEC_W, UI_SET_STEP_BTN_H, "- 5%", false);
+    displayDrawButton(epd, UI_SET_BTN_INC_X, UI_SET_STEP_BTN_Y, UI_SET_BTN_INC_W, UI_SET_STEP_BTN_H, "+ 5%", false);
+    displayDrawButton(epd, UI_SET_BTN_MAX_X, UI_SET_STEP_BTN_Y, UI_SET_BTN_MAX_W, UI_SET_STEP_BTN_H, "100%", view.lightPct == 100);
+    displayDrawButton(epd, UI_SET_BTN_RST_X, UI_SET_STEP_BTN_Y, UI_SET_BTN_RST_W, UI_SET_STEP_BTN_H, "Defaults", false);
 
     epd->drawRect(UI_BR_ROW_X, UI_SET_SLEEP_BOX_Y, UI_BR_ROW_W, UI_SET_SLEEP_BOX_H, BBEP_BLACK);
-    drawActionBtn(epd, UI_SET_AUTO_BTN_X, UI_SET_SLEEP_BTN_Y, UI_SET_AUTO_BTN_W, UI_SET_SLEEP_BTN_H,
-                  view.sleepEnabled ? "Sleep 3m: ON" : "Sleep 3m: OFF", !view.sleepEnabled);
-    drawActionBtn(epd, UI_SET_AUTODIM_BTN_X, UI_SET_SLEEP_BTN_Y, UI_SET_AUTODIM_BTN_W, UI_SET_SLEEP_BTN_H,
-                  view.autoDimEnabled ? "AutoDim: ON" : "AutoDim: OFF", !view.autoDimEnabled);
-    drawActionBtn(epd, UI_SET_S3W_BTN_X, UI_SET_SLEEP_BTN_Y, UI_SET_S3W_BTN_W, UI_SET_SLEEP_BTN_H,
-                  view.s3WakeEnabled ? "S3 Wake: Light" : "S3 Wake: Deep", view.s3WakeEnabled);
-    drawActionBtn(epd, UI_SET_RSTCNT_BTN_X, UI_SET_SLEEP_BTN_Y, UI_SET_RSTCNT_BTN_W, UI_SET_SLEEP_BTN_H,
-                  view.confirmResetCounters ? "Sure? Reset" : "Reset Counts", view.confirmResetCounters);
+    displayDrawButton(epd, UI_SET_AUTO_BTN_X, UI_SET_SLEEP_BTN_Y, UI_SET_AUTO_BTN_W, UI_SET_SLEEP_BTN_H,
+                      view.sleepEnabled ? "Sleep 3m: ON" : "Sleep 3m: OFF", !view.sleepEnabled);
+    displayDrawButton(epd, UI_SET_AUTODIM_BTN_X, UI_SET_SLEEP_BTN_Y, UI_SET_AUTODIM_BTN_W, UI_SET_SLEEP_BTN_H,
+                      view.autoDimEnabled ? "AutoDim: ON" : "AutoDim: OFF", !view.autoDimEnabled);
+    displayDrawButton(epd, UI_SET_S3W_BTN_X, UI_SET_SLEEP_BTN_Y, UI_SET_S3W_BTN_W, UI_SET_SLEEP_BTN_H,
+                      view.s3WakeEnabled ? "S3 Wake: Light" : "S3 Wake: Deep", view.s3WakeEnabled);
+    displayDrawButton(epd, UI_SET_RSTCNT_BTN_X, UI_SET_SLEEP_BTN_Y, UI_SET_RSTCNT_BTN_W, UI_SET_SLEEP_BTN_H,
+                      view.confirmResetCounters ? "Sure? Reset" : "Reset Counts", view.confirmResetCounters);
 
     epd->drawRect(UI_BR_ROW_X, UI_SET_INFO_BOX_Y, UI_BR_ROW_W, UI_SET_INFO_BOX_H, BBEP_BLACK);
     epd->setFont(FONT_12x16);
     epd->setTextColor(BBEP_BLACK, BBEP_TRANSPARENT);
-    String idLine = "ID: " + DeviceIdentity::getBleDeviceName() + "  |  BLE MAC: " + DeviceIdentity::getBleMac();
-    String pwrLine = "STA MAC: " + DeviceIdentity::getWifiStaMac() + "  |  Power: " + Power.formatBatteryText(view.power);
-    epd->drawString(clipText(epd, idLine, UI_BR_ROW_W - 40).c_str(), UI_SET_BAR_X, UI_SET_INFO_BOX_Y + 14);
-    epd->drawString(clipText(epd, pwrLine, UI_BR_ROW_W - 40).c_str(), UI_SET_BAR_X, UI_SET_INFO_BOX_Y + 46);
+    String idLine = view.statusNotice.length() > 0
+                        ? view.statusNotice
+                        : ("ID: " + DeviceIdentity::getBleDeviceName() + " | " + view.storageLabel);
+    String pwrLine = "BLE: " + DeviceIdentity::getBleMac() + " | " + Power.formatBatteryText(view.power);
+    epd->drawString(clipText(epd, idLine, UI_SET_INFO_TEXT_MAX_W).c_str(), UI_SET_BAR_X, UI_SET_INFO_BOX_Y + 14);
+    epd->drawString(clipText(epd, pwrLine, UI_SET_INFO_TEXT_MAX_W).c_str(), UI_SET_BAR_X, UI_SET_INFO_BOX_Y + 46);
+    displayDrawButton(epd, UI_SET_EXPORT_BTN_X, UI_SET_XFER_BTN_Y, UI_SET_EXPORT_BTN_W, UI_SET_XFER_BTN_H,
+                      "Export SD", false, !view.storageMounted);
+    displayDrawButton(epd, UI_SET_IMPORT_BTN_X, UI_SET_XFER_BTN_Y, UI_SET_IMPORT_BTN_W, UI_SET_XFER_BTN_H,
+                      view.confirmImportBackup ? "Sure? Imp" : "Import SD", view.confirmImportBackup, !view.hasBackupFile);
 
     epd->drawLine(0, UI_NAV_TOP_Y, DISPLAY_WIDTH - 1, UI_NAV_TOP_Y, BBEP_BLACK);
     epd->fillRect(0, UI_NAV_TOP_Y + 1, DISPLAY_WIDTH, DISPLAY_HEIGHT - UI_NAV_TOP_Y - 1, BBEP_WHITE);
-    drawActionBtn(epd, UI_SET_FOOT_BLE_X, UI_NAV_BTN_Y, UI_SET_FOOT_BLE_W, UI_NAV_BTN_H, "BLE Sync", false);
-    drawActionBtn(epd, UI_SET_FOOT_AP_X, UI_NAV_BTN_Y, UI_SET_FOOT_AP_W, UI_NAV_BTN_H, "Offline AP", false);
-    drawActionBtn(epd, UI_SET_FOOT_LAN_X, UI_NAV_BTN_Y, UI_SET_FOOT_LAN_W, UI_NAV_BTN_H, "Wi-Fi LAN", false);
-    drawActionBtn(epd, UI_SET_FOOT_REBOOT_X, UI_NAV_BTN_Y, UI_SET_FOOT_REBOOT_W, UI_NAV_BTN_H, "M5Boot", false);
+    displayDrawButton(epd, UI_SET_FOOT_BLE_X, UI_NAV_BTN_Y, UI_SET_FOOT_BLE_W, UI_NAV_BTN_H, "BLE Sync", false);
+    displayDrawButton(epd, UI_SET_FOOT_AP_X, UI_NAV_BTN_Y, UI_SET_FOOT_AP_W, UI_NAV_BTN_H, "Offline AP", false);
+    displayDrawButton(epd, UI_SET_FOOT_LAN_X, UI_NAV_BTN_Y, UI_SET_FOOT_LAN_W, UI_NAV_BTN_H, "Wi-Fi LAN", false);
+    displayDrawButton(epd, UI_SET_FOOT_REBOOT_X, UI_NAV_BTN_Y, UI_SET_FOOT_REBOOT_W, UI_NAV_BTN_H, "M5Boot", false);
 }
 
 }  // namespace
@@ -221,7 +212,7 @@ void DisplayManager::showBrowser(const BrowserViewState &view) {
         const int32_t tx = UI_BR_TAB_BOUNDS[i];
         const int32_t tw = UI_BR_TAB_BOUNDS[i + 1] - tx;
         const bool active = (i < 4 && static_cast<int>(view.tab) == i);
-        drawActionBtn(epd, tx, 0, tw, UI_BR_TAB_H, labels[i], active);
+        displayDrawButton(epd, tx, 0, tw, UI_BR_TAB_H, labels[i], active);
     }
 
     if (view.tab == TAB_QUEUE) drawQueueTab(epd, view);

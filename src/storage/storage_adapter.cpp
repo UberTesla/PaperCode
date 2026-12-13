@@ -284,3 +284,49 @@ void StorageAdapter::saveLightSlot(uint8_t slot) {
     withPrefsWrite([this](Preferences &p) { p.putUChar(PREFS_KEY_LIGHT_SLOT, _cache.lightSlot); });
     persistSettingsFile();
 }
+
+String StorageAdapter::exportBackupJson(const String &queueJson, bool includeSettings, bool includeWifi) {
+    if (!_cacheReady) loadCacheFromNvs();
+    return SettingsFile::buildBackupJson(queueJson, _cache, includeSettings, includeWifi);
+}
+
+bool StorageAdapter::exportBackupToFile(const String &queueJson, bool includeSettings) {
+    if (!_mounted) return false;
+    const String payload = exportBackupJson(queueJson, includeSettings, true);
+    File file = activeFs().open(STORAGE_BACKUP_FILE, FILE_WRITE);
+    if (!file) return false;
+    const size_t written = file.print(payload);
+    file.close();
+    return written > 0;
+}
+
+bool StorageAdapter::readBackupFromFile(String &outJson) {
+    if (!_mounted || !activeFs().exists(STORAGE_BACKUP_FILE)) return false;
+    File file = activeFs().open(STORAGE_BACKUP_FILE, FILE_READ);
+    if (!file) return false;
+    outJson = file.readString();
+    file.close();
+    return outJson.length() > 0;
+}
+
+bool StorageAdapter::hasBackupFile() {
+    return _mounted && activeFs().exists(STORAGE_BACKUP_FILE);
+}
+
+bool StorageAdapter::importSettingsFromBackupJson(const String &jsonStr) {
+    if (!_cacheReady) loadCacheFromNvs();
+    if (!SettingsFile::applySettingsFromBackupJson(jsonStr, _cache)) return false;
+    withPrefsWrite([this](Preferences &p) {
+        p.putBool(PREFS_KEY_SLEEP_EN, _cache.sleepEnabled);
+        p.putBool(PREFS_KEY_AUTO_DIM, _cache.autoDimEnabled);
+        p.putBool(PREFS_KEY_S3_WAKE, _cache.s3WakeEnabled);
+        p.putUChar(PREFS_KEY_FRONTLIGHT, _cache.frontlight);
+        p.putUChar(PREFS_KEY_LIGHT_P1, _cache.lightPresets[0]);
+        p.putUChar(PREFS_KEY_LIGHT_P2, _cache.lightPresets[1]);
+        p.putUChar(PREFS_KEY_LIGHT_P3, _cache.lightPresets[2]);
+        p.putUChar(PREFS_KEY_LIGHT_SLOT, _cache.lightSlot);
+    });
+    writeWifiListToPrefs(_cache.wifiNetworks);
+    persistSettingsFile();
+    return true;
+}

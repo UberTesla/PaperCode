@@ -80,7 +80,7 @@ public:
     bool save();
     bool load();
     String exportJson() const;
-    bool importJson(const String &jsonStr);
+    bool importJson(const String &jsonStr, bool merge = false);
     bool isSDCard() const;
 
 private:
@@ -100,7 +100,7 @@ private:
     void pruneDanglingIds();
     void clampActiveIndex();
     void createDefaultQueue();
-    bool parseJson(const String &jsonStr);
+    bool parseJson(const String &jsonStr, bool merge = false);
 };
 
 extern QueueManager Queue;

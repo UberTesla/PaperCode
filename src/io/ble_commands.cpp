@@ -101,7 +101,16 @@ void BleManager::processJsonCommand(const String &jsonStr) {
         } else {
             serializeJson(doc["items"], rawImport);
         }
-        sendAck("import", Queue.importJson(rawImport));
+        const bool merge = doc["merge"] | false;
+        const bool importSettings = doc["importSettings"] | false;
+        const bool ok = Queue.importJson(rawImport, merge);
+        if (ok) {
+            _needsPreview = true;
+            if (importSettings && Storage.importSettingsFromBackupJson(rawImport)) {
+                _needsSettingsRefresh = true;
+            }
+        }
+        sendAck("import", ok, ok ? nullptr : "Import failed");
     } else if (cmd == "wifi_get") {
         sendWifiStatusResponse();
     } else if (cmd == "wifi_set") {

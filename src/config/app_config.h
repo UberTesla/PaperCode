@@ -56,6 +56,7 @@
 // Storage & Preferences
 #define STORAGE_QUEUE_FILE       "/barcodes.json"
 #define STORAGE_SETTINGS_FILE    "/papercode_settings.json"
+#define STORAGE_BACKUP_FILE      "/papercode_backup.json"
 #define QUEUE_SCHEMA_VERSION     2
 #define PREFS_NAMESPACE          "papercode"
 #define PREFS_KEY_ACTIVE_IDX     "active_idx"

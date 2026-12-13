@@ -10,6 +10,7 @@ public:
     BarcodeWebServer();
     void start();
     void startSoftApOnly();
+    bool startStaOnly(const String &preferredSsid, String &outFailedSsid);
     bool startStaOrFallback();
     void stop();
     void handle();

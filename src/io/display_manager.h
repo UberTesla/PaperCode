@@ -7,6 +7,7 @@
 
 struct KeyboardViewState;
 struct EditorViewState;
+struct WifiPickerViewState;
 
 struct StatusBarContext {
     size_t index;
@@ -39,6 +40,7 @@ public:
     void showBrowser(const BrowserViewState &view);
     void showEditor(const EditorViewState &view);
     void showKeyboard(const KeyboardViewState &view);
+    void showWifiPicker(const WifiPickerViewState &view);
     void showWifiPortal(const String &ssid, const String &pass, const String &ip, const String &apMac, int clients, bool hasSavedWifi);
     void showWifiLanPortal(const String &ssid, const String &ip, const String &mdnsHost, const String &staMac, const String &portalUrl);
     void showWifiPortalBridge(const String &staSsid, const String &staMac, const String &apSsid,
@@ -56,7 +58,7 @@ private:
     void drawPill(int32_t x, int32_t y, int32_t w, int32_t h, const String &label, bool inverted);
     void drawBatteryAndCharge(const PowerStatus &ps);
     void drawCounterWidget(int32_t count);
-    void drawNavigationBar();
+    void drawNavigationBar(bool canPage = true);
     void drawSyncFooter(const String &centerLabel);
     void drawCenteredText(const String &text, int32_t y, int32_t minX, int32_t maxX, bool titleFont, uint8_t color);
     void drawCenteredBoldSub(const String &text, int32_t y, int32_t minX, int32_t maxX, uint8_t color);

@@ -210,7 +210,7 @@ bool QueueManager::save() { return Storage.writeQueueJson(exportJson()); }
 
 bool QueueManager::load() {
     String jsonStr;
-    if (!Storage.readQueueJson(jsonStr) || !parseJson(jsonStr)) return false;
+    if (!Storage.readQueueJson(jsonStr) || !parseJson(jsonStr, false)) return false;
     Serial.printf("[QUEUE] Loaded %u items, %u playlists, %u queued from %s\n",
                   static_cast<unsigned int>(_library.size()),
                   static_cast<unsigned int>(_playlists.size()),
@@ -219,10 +219,14 @@ bool QueueManager::load() {
     return true;
 }
 
-bool QueueManager::importJson(const String &jsonStr) {
-    if (!parseJson(jsonStr)) return false;
-    _activeIndex = 0;
-    Storage.saveActiveIndex(_activeIndex);
+bool QueueManager::importJson(const String &jsonStr, bool merge) {
+    if (!parseJson(jsonStr, merge)) return false;
+    if (!merge) {
+        _activeIndex = 0;
+        Storage.saveActiveIndex(_activeIndex);
+    } else {
+        clampActiveIndex();
+    }
     return save();
 }
 

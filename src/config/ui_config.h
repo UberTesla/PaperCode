@@ -156,6 +156,13 @@ static const int32_t UI_BR_TAB_BOUNDS[] = {0, 185, 375, 575, 775, 960};
 
 #define UI_SET_INFO_BOX_Y       388
 #define UI_SET_INFO_BOX_H       84
+#define UI_SET_INFO_TEXT_MAX_W  580
+#define UI_SET_XFER_BTN_Y       397
+#define UI_SET_XFER_BTN_H       66
+#define UI_SET_EXPORT_BTN_X     636
+#define UI_SET_EXPORT_BTN_W     138
+#define UI_SET_IMPORT_BTN_X     786
+#define UI_SET_IMPORT_BTN_W     138
 
 #define UI_SET_FOOT_BLE_X       20
 #define UI_SET_FOOT_BLE_W       215
@@ -187,6 +194,26 @@ static const int32_t UI_BR_TAB_BOUNDS[] = {0, 185, 375, 575, 775, 960};
 #define UI_WIFI_QR_SIZE         220
 #define UI_WIFI_QR_Y            158
 #define UI_WIFI_FOOTER_Y        475
+
+// On-Device Wi-Fi Picker Layout (960 x 540)
+#define UI_WP_HEADER_H          54
+#define UI_WP_CLOSE_X           775
+#define UI_WP_SUB_Y             60
+#define UI_WP_SUB_H             44
+#define UI_WP_TAB_SAVED_X       20
+#define UI_WP_TAB_SAVED_W       280
+#define UI_WP_TAB_SCAN_X        315
+#define UI_WP_TAB_SCAN_W        300
+#define UI_WP_TAB_NEW_X         630
+#define UI_WP_TAB_NEW_W         310
+#define UI_WP_LIST_Y            116
+#define UI_WP_ROW_H             80
+#define UI_WP_ROW_STEP          86
+#define UI_WP_ITEMS_PER_PAGE    4
+#define UI_WP_PASS_BTN_X        760
+#define UI_WP_PASS_BTN_W        164
+#define UI_WP_SSID_MAX_LEN      32
+#define UI_WP_PASS_MAX_LEN      64
 
 // Touch Interaction Zones & Debounce
 #define TOUCH_INIT_DELAY_MS     300

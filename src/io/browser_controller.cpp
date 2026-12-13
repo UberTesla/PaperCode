@@ -6,14 +6,16 @@
 BrowserController Browser;
 
 BrowserController::BrowserController()
-    : _tab(TAB_LIBRARY), _page(0), _confirmDeleteIdx(-1), _confirmResetCounters(false) {}
+    : _tab(TAB_LIBRARY), _page(0), _confirmDeleteIdx(-1), _confirmResetCounters(false), _confirmImportBackup(false) {}
 
 void BrowserController::open(BrowserTab tab) {
     _tab = tab;
     _page = 0;
     _confirmDeleteIdx = -1;
     _confirmResetCounters = false;
+    _confirmImportBackup = false;
     _targetId = "";
+    _statusNotice = "";
 }
 
 BrowserViewState BrowserController::buildViewState(bool sleepEnabled, bool autoDimEnabled, bool s3WakeEnabled) const {
@@ -22,6 +24,9 @@ BrowserViewState BrowserController::buildViewState(bool sleepEnabled, bool autoD
     view.page = _page;
     view.confirmDeleteIdx = _confirmDeleteIdx;
     view.confirmResetCounters = _confirmResetCounters;
+    view.confirmImportBackup = _confirmImportBackup;
+    view.hasBackupFile = Storage.hasBackupFile();
+    view.storageMounted = Storage.isMounted();
     view.sleepEnabled = sleepEnabled;
     view.autoDimEnabled = autoDimEnabled;
     view.s3WakeEnabled = s3WakeEnabled;
@@ -30,25 +35,33 @@ BrowserViewState BrowserController::buildViewState(bool sleepEnabled, bool autoD
     for (size_t i = 0; i < LIGHT_PRESET_COUNT; i++) {
         view.lightPresets[i] = Power.getLightPreset(i);
     }
+    view.storageLabel = Storage.storageLabel();
+    view.statusNotice = _statusNotice;
     view.power = Power.readPowerStatus();
     return view;
 }
 
-void BrowserController::handleFooterPaging(int16_t px, size_t totalItems) {
+bool BrowserController::handleFooterPaging(int16_t px, size_t totalItems) {
     const size_t totalPages = max<size_t>(1, (totalItems + UI_BR_ITEMS_PER_PAGE - 1) / UI_BR_ITEMS_PER_PAGE);
     if (px < TOUCH_ZONE_PREV_MAX_X && _page > 0) {
         _page--;
         _confirmDeleteIdx = -1;
-    } else if (px > TOUCH_ZONE_MENU_MAX_X && (_page + 1) < totalPages) {
+        return true;
+    }
+    if (px > TOUCH_ZONE_MENU_MAX_X && (_page + 1) < totalPages) {
         _page++;
         _confirmDeleteIdx = -1;
+        return true;
     }
+    return false;
 }
 
 BrowserResult BrowserController::handleTap(int16_t px, int16_t py, bool &sleepEnabled, bool &autoDimEnabled, bool &s3WakeEnabled, bool wokeAutoDim) {
     if (py <= UI_BR_TAB_H) {
         _confirmDeleteIdx = -1;
         _confirmResetCounters = false;
+        _confirmImportBackup = false;
+        _statusNotice = "";
         for (int i = 0; i < UI_BR_TAB_COUNT; i++) {
             if (px >= UI_BR_TAB_BOUNDS[i] && px < UI_BR_TAB_BOUNDS[i + 1]) {
                 if (i == 4) return BR_CLOSE_SHOW_BARCODE;
@@ -72,10 +85,9 @@ BrowserResult BrowserController::handleQueueTap(int16_t px, int16_t py) {
         if (px >= TOUCH_ZONE_PREV_MAX_X && px <= TOUCH_ZONE_MENU_MAX_X) {
             Queue.clearQueue();
             _page = 0;
-        } else {
-            handleFooterPaging(px, total);
+            return BR_STAY;
         }
-        return BR_STAY;
+        return handleFooterPaging(px, total) ? BR_STAY : BR_NONE;
     }
 
     const int row = (py - UI_BR_LIST_Y) / UI_BR_ROW_STEP;
@@ -86,9 +98,13 @@ BrowserResult BrowserController::handleQueueTap(int16_t px, int16_t py) {
         Queue.setActiveIndex(static_cast<int>(idx));
         return BR_CLOSE_SHOW_BARCODE;
     }
-    if (px <= UI_BR_Q_UP_MAX_X && idx > 0) Queue.move(idx, idx - 1);
-    else if (px >= UI_BR_Q_DN_MIN_X && px <= UI_BR_Q_DN_MAX_X && (idx + 1) < total) Queue.move(idx, idx + 1);
-    else if (px >= UI_BR_Q_REM_MIN_X && px <= UI_BR_Q_REM_MAX_X) {
+    if (px <= UI_BR_Q_UP_MAX_X) {
+        if (idx == 0) return BR_NONE;
+        Queue.move(idx, idx - 1);
+    } else if (px >= UI_BR_Q_DN_MIN_X && px <= UI_BR_Q_DN_MAX_X) {
+        if ((idx + 1) >= total) return BR_NONE;
+        Queue.move(idx, idx + 1);
+    } else if (px >= UI_BR_Q_REM_MIN_X && px <= UI_BR_Q_REM_MAX_X) {
         Queue.remove(idx);
         if (_page > 0 && _page * UI_BR_ITEMS_PER_PAGE >= Queue.count()) _page--;
     }
@@ -102,8 +118,7 @@ BrowserResult BrowserController::handleLibraryTap(int16_t px, int16_t py) {
             _confirmDeleteIdx = -1;
             return BR_NEW_BARCODE;
         }
-        handleFooterPaging(px, lib.size());
-        return BR_STAY;
+        return handleFooterPaging(px, lib.size()) ? BR_STAY : BR_NONE;
     }
 
     const int row = (py - UI_BR_LIST_Y) / UI_BR_ROW_STEP;
@@ -150,20 +165,25 @@ BrowserResult BrowserController::handlePlaylistTap(int16_t px, int16_t py) {
         const size_t totalPages = max<size_t>(1, (pls.size() + UI_BR_ITEMS_PER_PAGE - 1) / UI_BR_ITEMS_PER_PAGE);
         _confirmDeleteIdx = -1;
         if (px < TOUCH_NAV4_PREV_MAX_X) {
-            if (_page > 0) _page--;
-        } else if (px <= TOUCH_NAV4_LIB_MAX_X) {
-            return BR_NEW_PLAYLIST;
-        } else if (px <= TOUCH_NAV4_SYNC_MAX_X) {
-            if (!Queue.getQueueIds().empty()) {
-                BarcodePlaylist pl;
-                pl.name = "Queue #" + String(pls.size() + 1);
-                pl.itemIds = Queue.getQueueIds();
-                Queue.upsertPlaylist(pl);
-            }
-        } else if ((_page + 1) < totalPages) {
-            _page++;
+            if (_page > 0) { _page--; return BR_STAY; }
+            return BR_NONE;
         }
-        return BR_STAY;
+        if (px <= TOUCH_NAV4_LIB_MAX_X) {
+            return BR_NEW_PLAYLIST;
+        }
+        if (px <= TOUCH_NAV4_SYNC_MAX_X) {
+            if (Queue.getQueueIds().empty()) return BR_NONE;
+            BarcodePlaylist pl;
+            pl.name = "Queue #" + String(pls.size() + 1);
+            pl.itemIds = Queue.getQueueIds();
+            Queue.upsertPlaylist(pl);
+            return BR_STAY;
+        }
+        if ((_page + 1) < totalPages) {
+            _page++;
+            return BR_STAY;
+        }
+        return BR_NONE;
     }
 
     const int row = (py - UI_BR_LIST_Y) / UI_BR_ROW_STEP;
@@ -198,6 +218,8 @@ BrowserResult BrowserController::handlePlaylistTap(int16_t px, int16_t py) {
 BrowserResult BrowserController::handleSettingsTap(int16_t px, int16_t py, bool &sleepEnabled, bool &autoDimEnabled, bool &s3WakeEnabled, bool wokeAutoDim) {
     if (py >= TOUCH_ZONE_NAV_MIN_Y) {
         _confirmResetCounters = false;
+        _confirmImportBackup = false;
+        _statusNotice = "";
         if (px < UI_SET_FOOT_AP_X) return BR_ENTER_BLE;
         if (px < UI_SET_FOOT_LAN_X) return BR_ENTER_AP;
         if (px < UI_SET_FOOT_REBOOT_X) return BR_ENTER_LAN;
@@ -214,6 +236,8 @@ BrowserResult BrowserController::handleSettingsTap(int16_t px, int16_t py, bool 
 
     if (py >= (UI_SET_SLOT_Y - 6) && py <= (UI_SET_SLOT_Y + UI_SET_SLOT_H + 6)) {
         _confirmResetCounters = false;
+        _confirmImportBackup = false;
+        _statusNotice = "";
         if (px >= UI_SET_SLOT0_X && px <= UI_SET_SLOT0_X + UI_SET_SLOT0_W) Power.selectLightSlot(0);
         else if (px >= UI_SET_SLOT1_X && px <= UI_SET_SLOT1_X + UI_SET_SLOT1_W) Power.selectLightSlot(1);
         else if (px >= UI_SET_SLOT2_X && px <= UI_SET_SLOT2_X + UI_SET_SLOT2_W) Power.selectLightSlot(2);
@@ -225,6 +249,8 @@ BrowserResult BrowserController::handleSettingsTap(int16_t px, int16_t py, bool 
     if (py >= (UI_SET_BAR_Y - 12) && py <= (UI_SET_BAR_Y + UI_SET_BAR_H + 12) &&
         px >= (UI_SET_BAR_X - 10) && px <= (UI_SET_BAR_X + UI_SET_BAR_W + 10)) {
         _confirmResetCounters = false;
+        _confirmImportBackup = false;
+        _statusNotice = "";
         const int segW = UI_SET_BAR_W / UI_SET_BAR_STEPS;
         const int step = constrain((px - UI_SET_BAR_X + segW / 2) / segW, 0, UI_SET_BAR_STEPS);
         const uint8_t pct = static_cast<uint8_t>(step * FRONTLIGHT_STEP_PCT);
@@ -240,6 +266,8 @@ BrowserResult BrowserController::handleSettingsTap(int16_t px, int16_t py, bool 
 
     if (py >= (UI_SET_STEP_BTN_Y - 6) && py <= (UI_SET_STEP_BTN_Y + UI_SET_STEP_BTN_H + 6)) {
         _confirmResetCounters = false;
+        _confirmImportBackup = false;
+        _statusNotice = "";
         const uint8_t curSlot = Power.getActiveLightSlot();
         if (px >= UI_SET_BTN_DEC_X && px <= UI_SET_BTN_DEC_X + UI_SET_BTN_DEC_W) {
             if (wokeAutoDim) return BR_NONE;
@@ -267,6 +295,8 @@ BrowserResult BrowserController::handleSettingsTap(int16_t px, int16_t py, bool 
     }
 
     if (py >= UI_SET_SLEEP_BOX_Y && py <= UI_SET_SLEEP_BOX_Y + UI_SET_SLEEP_BOX_H) {
+        _confirmImportBackup = false;
+        _statusNotice = "";
         if (px < UI_SET_AUTODIM_BTN_X) {
             _confirmResetCounters = false;
             sleepEnabled = !sleepEnabled;
@@ -286,8 +316,41 @@ BrowserResult BrowserController::handleSettingsTap(int16_t px, int16_t py, bool 
         } else {
             _confirmResetCounters = true;
         }
-    } else {
-        _confirmResetCounters = false;
+        return BR_STAY;
     }
+
+    _confirmResetCounters = false;
+    if (py >= UI_SET_INFO_BOX_Y && py <= UI_SET_INFO_BOX_Y + UI_SET_INFO_BOX_H) {
+        if (px >= UI_SET_EXPORT_BTN_X && px <= UI_SET_EXPORT_BTN_X + UI_SET_EXPORT_BTN_W) {
+            if (!Storage.isMounted()) return BR_NONE;
+            _confirmImportBackup = false;
+            const bool ok = Storage.exportBackupToFile(Queue.exportJson(), true);
+            _statusNotice = ok ? "Exported backup to SD" : "Export failed";
+            return BR_STAY;
+        }
+        if (px >= UI_SET_IMPORT_BTN_X && px <= UI_SET_IMPORT_BTN_X + UI_SET_IMPORT_BTN_W) {
+            if (!Storage.hasBackupFile()) return BR_NONE;
+            if (_confirmImportBackup) {
+                String raw;
+                if (Storage.readBackupFromFile(raw) && Queue.importJson(raw, false)) {
+                    Storage.importSettingsFromBackupJson(raw);
+                    sleepEnabled = Storage.loadSleepEnabled();
+                    autoDimEnabled = Storage.loadAutoDimEnabled();
+                    s3WakeEnabled = Storage.loadS3WakeEnabled();
+                    _confirmImportBackup = false;
+                    _statusNotice = "Restored backup from SD";
+                    return BR_SETTINGS_RESTORED;
+                }
+                _confirmImportBackup = false;
+                _statusNotice = "Import failed";
+                return BR_STAY;
+            }
+            _confirmImportBackup = true;
+            _statusNotice = "Tap Import again to restore";
+            return BR_STAY;
+        }
+    }
+    _confirmImportBackup = false;
+    _statusNotice = "";
     return BR_STAY;
 }

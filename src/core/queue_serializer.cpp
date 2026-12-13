@@ -61,7 +61,7 @@ String QueueManager::exportJson() const {
     return output;
 }
 
-bool QueueManager::parseJson(const String &jsonStr) {
+bool QueueManager::parseJson(const String &jsonStr, bool merge) {
     JsonDocument doc;
     DeserializationError err = deserializeJson(doc, jsonStr);
     if (err) {
@@ -69,73 +69,118 @@ bool QueueManager::parseJson(const String &jsonStr) {
         return false;
     }
 
-    // Legacy v1 flat array: [ {id, title, code, type, notes}, ... ]
-    if (doc.is<JsonArray>()) {
-        JsonArray array = doc.as<JsonArray>();
-        if (array.isNull() || array.size() == 0) {
-            return false;
-        }
+    const bool isV1Array = doc.is<JsonArray>();
+    const bool isV2Object = doc.is<JsonObject>() && doc["library"].is<JsonArray>();
+    if (!isV1Array && !isV2Object) return false;
+    if (isV1Array && doc.as<JsonArray>().size() == 0) return false;
+
+    if (!merge) {
         _library.clear();
         _playlists.clear();
         _queueIds.clear();
-        _activePlaylistId = "";
+        _activePlaylistId = isV2Object ? String(doc["activePlaylistId"] | "") : "";
+    }
 
-        for (JsonObject obj : array) {
-            BarcodeItem item = readBarcodeObject(obj, generateId("b"));
-            if (item.code.length() == 0) continue;
-            if (findLibraryIndex(item.id) >= 0) {
+    struct IdAlias { String orig; String mapped; };
+    std::vector<IdAlias> idMap;
+    auto resolveId = [&idMap](const String &orig) -> String {
+        for (const auto &entry : idMap) {
+            if (entry.orig == orig) return entry.mapped;
+        }
+        return orig;
+    };
+    auto containsId = [](const std::vector<String> &vec, const String &val) -> bool {
+        for (const auto &s : vec) { if (s == val) return true; }
+        return false;
+    };
+
+    JsonArray libSource = isV1Array ? doc.as<JsonArray>() : doc["library"].as<JsonArray>();
+    bool importedAny = false;
+    for (JsonObject obj : libSource) {
+        BarcodeItem item = readBarcodeObject(obj, "");
+        if (item.code.length() == 0) continue;
+        importedAny = true;
+        const String origId = item.id;
+
+        int matchIdx = -1;
+        if (merge) {
+            if (origId.length() > 0) {
+                const int byId = findLibraryIndex(origId);
+                if (byId >= 0 && _library[static_cast<size_t>(byId)].code == item.code) matchIdx = byId;
+            }
+            if (matchIdx < 0) {
+                for (size_t i = 0; i < _library.size(); i++) {
+                    if (_library[i].code == item.code && _library[i].type == item.type) {
+                        matchIdx = static_cast<int>(i);
+                        break;
+                    }
+                }
+            }
+        }
+
+        String mappedId;
+        if (matchIdx >= 0) {
+            BarcodeItem &existing = _library[static_cast<size_t>(matchIdx)];
+            existing.count = max(existing.count, item.count);
+            existing.inLibrary = (existing.inLibrary || item.inLibrary);
+            if (existing.title.length() == 0 && item.title.length() > 0) existing.title = item.title;
+            if (existing.notes.length() == 0 && item.notes.length() > 0) existing.notes = item.notes;
+            mappedId = existing.id;
+        } else {
+            if (item.id.length() == 0 || findLibraryIndex(item.id) >= 0) {
                 item.id = generateId("b");
             }
             _library.push_back(item);
-            _queueIds.push_back(item.id);
+            mappedId = item.id;
         }
-        return !_library.empty();
-    }
 
-    // v2 schema object: { version, library, playlists, queue, activePlaylistId }
-    if (!doc.is<JsonObject>() || !doc["library"].is<JsonArray>()) {
-        return false;
-    }
-
-    _library.clear();
-    _playlists.clear();
-    _queueIds.clear();
-    _activePlaylistId = doc["activePlaylistId"] | "";
-
-    for (JsonObject obj : doc["library"].as<JsonArray>()) {
-        BarcodeItem item = readBarcodeObject(obj, generateId("b"));
-        if (item.code.length() == 0) continue;
-        if (findLibraryIndex(item.id) >= 0) {
-            item.id = generateId("b");
+        if (origId.length() > 0) idMap.push_back({origId, mappedId});
+        if (isV1Array && !containsId(_queueIds, mappedId)) {
+            _queueIds.push_back(mappedId);
         }
-        _library.push_back(item);
     }
 
-    if (doc["playlists"].is<JsonArray>()) {
+    if (isV2Object && doc["playlists"].is<JsonArray>()) {
         for (JsonObject obj : doc["playlists"].as<JsonArray>()) {
             BarcodePlaylist pl;
-            pl.id = obj["id"] | generateId("p");
-            if (pl.id.length() == 0) pl.id = generateId("p");
+            pl.id = obj["id"] | "";
             pl.name = obj["name"] | "Playlist";
+            if (pl.name.length() == 0) continue;
+            importedAny = true;
             if (obj["itemIds"].is<JsonArray>()) {
                 for (JsonVariant v : obj["itemIds"].as<JsonArray>()) {
-                    String id = v.as<String>();
+                    const String id = resolveId(v.as<String>());
                     if (id.length() > 0) pl.itemIds.push_back(id);
                 }
             }
-            if (pl.name.length() > 0) {
+
+            int matchPl = (merge && pl.id.length() > 0) ? findPlaylistIndex(pl.id) : -1;
+            if (merge && matchPl < 0) {
+                for (size_t i = 0; i < _playlists.size(); i++) {
+                    if (_playlists[i].name == pl.name) { matchPl = static_cast<int>(i); break; }
+                }
+            }
+            if (matchPl >= 0) {
+                BarcodePlaylist &existingPl = _playlists[static_cast<size_t>(matchPl)];
+                for (const auto &id : pl.itemIds) {
+                    if (!containsId(existingPl.itemIds, id)) existingPl.itemIds.push_back(id);
+                }
+            } else {
+                if (pl.id.length() == 0 || findPlaylistIndex(pl.id) >= 0) pl.id = generateId("p");
                 _playlists.push_back(pl);
             }
         }
     }
 
-    if (doc["queue"].is<JsonArray>()) {
+    if (isV2Object && doc["queue"].is<JsonArray>()) {
         for (JsonVariant v : doc["queue"].as<JsonArray>()) {
-            String id = v.as<String>();
-            if (id.length() > 0) _queueIds.push_back(id);
+            const String id = resolveId(v.as<String>());
+            if (id.length() > 0 && (!merge || !containsId(_queueIds, id))) {
+                _queueIds.push_back(id);
+            }
         }
     }
 
     pruneDanglingIds();
-    return !_library.empty() || !_playlists.empty();
+    return importedAny && (!_library.empty() || !_playlists.empty());
 }

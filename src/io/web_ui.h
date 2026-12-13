@@ -113,9 +113,8 @@ input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
       <span class="section-title" id="activePlLabel">Active Queue</span>
       <div class="action-group">
         <button type="button" class="btn-sm" id="clearQueueBtn">Clear</button>
-        <button type="button" class="btn-sm" id="exportBtn">Backup</button>
+        <button type="button" class="btn-sm" id="exportBtn">Export</button>
         <button type="button" class="btn-sm" id="importBtn">Import</button>
-        <input type="file" id="importFile" hidden accept=".json">
       </div>
     </div>
     <div id="queueList" class="card-list"></div>
@@ -125,6 +124,10 @@ input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
     <div class="toolbar">
       <button type="button" class="btn-primary" id="libAddBtn">+ New Barcode</button>
       <button type="button" id="libScanBtn">Scan Card</button>
+    </div>
+    <div class="section-header">
+      <span class="section-title">Barcode Library</span>
+      <button type="button" class="btn-sm" id="libTransferBtn">Export / Import</button>
     </div>
     <div class="field"><input type="search" id="libSearch" placeholder="Filter library by title, code, or notes..."></div>
     <div id="libraryList" class="card-list"></div>
@@ -204,8 +207,26 @@ input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
       <div><label for="preset3Sel">High</label><select id="preset3Sel"></select></div>
     </div>
   </div>
+  <div class="field"><button type="button" id="settingsTransferBtn">Export / Import Backup</button></div>
   <div class="field"><button type="button" class="btn-danger" id="resetCountsBtn">Reset All Counters</button></div>
   <div class="dlg-footer"><button type="button" id="closeSettingsBtn">Done</button></div>
+</dialog>
+
+<dialog id="transferDialog">
+  <h1 class="dlg-title">Export &amp; Import Backup</h1>
+  <div class="info-box">
+    <div class="section-title" style="margin-bottom:6px;">Export</div>
+    <label class="check-row"><span>Include device settings</span><input type="checkbox" id="expSettingsToggle" checked></label>
+    <button type="button" class="btn-primary" id="doExportBtn" style="width:100%;">Download Backup (.json)</button>
+  </div>
+  <div class="info-box" style="margin-bottom:0;">
+    <div class="section-title" style="margin-bottom:6px;">Import</div>
+    <div class="field"><label for="importModeSel">Import Mode</label><select id="importModeSel"><option value="merge">Merge (keep existing)</option><option value="replace">Replace all</option></select></div>
+    <label class="check-row"><span>Import device settings (if in file)</span><input type="checkbox" id="impSettingsToggle" checked></label>
+    <button type="button" class="btn-accent" id="doImportBtn" style="width:100%;">Choose JSON File</button>
+    <input type="file" id="importFile" hidden accept=".json">
+  </div>
+  <div class="dlg-footer"><button type="button" id="closeTransferBtn">Close</button></div>
 </dialog>
 
 <dialog id="wifiDialog">
@@ -240,7 +261,7 @@ input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
 <script>
 let state={items:[],library:[],playlists:[],queue:[],activeIndex:0,activePlaylistId:'',sleepEnabled:true,autoDimEnabled:true,s3Wake:false,frontlight:0,lightSlot:0,lightPresets:[25,55,90],deviceName:'PaperCode',apSsid:'PaperCode',apPass:'12345678',mac:'',battery:'',storage:'Flash',wifiMode:'ap',charging:false,hasSavedWifi:false,savedSsid:'',portalDetected:false,portalUrl:''};
 let editLibId='',editPlId='',editPlItemIds=[],videoStream=null;
-const itemDlg=document.getElementById('itemDialog'),plDlg=document.getElementById('playlistDialog'),settingsDlg=document.getElementById('settingsDialog'),wifiDlg=document.getElementById('wifiDialog');
+const itemDlg=document.getElementById('itemDialog'),plDlg=document.getElementById('playlistDialog'),settingsDlg=document.getElementById('settingsDialog'),wifiDlg=document.getElementById('wifiDialog'),transferDlg=document.getElementById('transferDialog');
 itemDlg.addEventListener('close',()=>stopCamera());
 function esc(t){return t?String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'):''}
 async function api(url,body=null){
@@ -487,9 +508,15 @@ document.getElementById('wifiForm').addEventListener('submit',async e=>{e.preven
 document.getElementById('forgetWifiBtn').addEventListener('click',async()=>{await api('/api/wifi/config',{clear:true});wifiDlg.close();alert('Saved Wi-Fi cleared.');});
 document.getElementById('saveExitBtn').addEventListener('click',async()=>{if(confirm('Save and exit Wi-Fi mode?')){await fetch('/api/save',{method:'POST'});alert('Wi-Fi turning off.');}});
 document.getElementById('rebootBtn').addEventListener('click',async()=>{if(confirm('Reboot to M5Launcher?'))await fetch('/api/restart',{method:'POST'});});
-document.getElementById('exportBtn').addEventListener('click',()=>{window.location.href='/api/export'});
-document.getElementById('importBtn').addEventListener('click',()=>document.getElementById('importFile').click());
-document.getElementById('importFile').addEventListener('change',ev=>{const f=ev.target.files[0];if(!f)return;const r=new FileReader();r.onload=async e=>{const res=await fetch('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:e.target.result});if(res.ok)loadState();else alert('Import failed');};r.readAsText(f);});
+function openTransferDialog(){transferDlg.showModal();}
+document.getElementById('exportBtn').addEventListener('click',openTransferDialog);
+document.getElementById('importBtn').addEventListener('click',openTransferDialog);
+document.getElementById('libTransferBtn').addEventListener('click',openTransferDialog);
+document.getElementById('settingsTransferBtn').addEventListener('click',openTransferDialog);
+document.getElementById('closeTransferBtn').addEventListener('click',()=>transferDlg.close());
+document.getElementById('doExportBtn').addEventListener('click',()=>{const inc=document.getElementById('expSettingsToggle').checked?1:0;window.location.href='/api/export?settings='+inc;});
+document.getElementById('doImportBtn').addEventListener('click',()=>document.getElementById('importFile').click());
+document.getElementById('importFile').addEventListener('change',ev=>{const f=ev.target.files[0];ev.target.value='';if(!f)return;const r=new FileReader();r.onload=async()=>{const merge=document.getElementById('importModeSel').value==='merge'?1:0,impSet=document.getElementById('impSettingsToggle').checked?1:0;const res=await fetch(`/api/import?merge=${merge}&settings=${impSet}`,{method:'POST',headers:{'Content-Type':'application/json'},body:r.result});if(res.ok){transferDlg.close();await loadState();alert('Import complete.');}else alert('Import failed');};r.readAsText(f);});
 
 async function startCameraScan(appendQ){
   openAddModal(appendQ);const video=document.getElementById('scanner-video'),prompt=document.getElementById('cameraPrompt');prompt.hidden=false;

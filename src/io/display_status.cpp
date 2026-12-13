@@ -152,3 +152,47 @@ void DisplayManager::drawStatusBar(const StatusBarContext &ctx) {
     drawSleepNowPill(epd, ctx.sleeping);
     drawBatteryAndCharge(ctx.power);
 }
+
+void displayDrawButton(FASTEPD *epd, int32_t x, int32_t y, int32_t w, int32_t h,
+                       const String &txt, bool inverted, bool disabled) {
+    if (disabled) {
+        epd->fillRect(x, y, w, h, BBEP_WHITE);
+        epd->setFont(FONT_12x16);
+        BB_RECT rect = {0, 0, 0, 0};
+        epd->getStringBox(txt.c_str(), &rect);
+        int32_t tx = x + (w - rect.w) / 2;
+        if (tx < x + 4) tx = x + 4;
+        epd->setTextColor(BBEP_BLACK, BBEP_TRANSPARENT);
+        epd->drawString(txt.c_str(), tx, y + (h - 16) / 2);
+
+        for (int32_t py = y + 1; py < y + h - 1; py++) {
+            for (int32_t px = x + 1 + (py & 1); px < x + w - 1; px += 2) {
+                epd->drawPixelFast(px, py, BBEP_WHITE);
+            }
+        }
+        for (int32_t px = x; px < x + w; px++) {
+            const uint8_t c = (((px - x) & 2) == 0) ? BBEP_BLACK : BBEP_WHITE;
+            epd->drawPixelFast(px, y, c);
+            epd->drawPixelFast(px, y + h - 1, c);
+        }
+        for (int32_t py = y; py < y + h; py++) {
+            const uint8_t c = (((py - y) & 2) == 0) ? BBEP_BLACK : BBEP_WHITE;
+            epd->drawPixelFast(x, py, c);
+            epd->drawPixelFast(x + w - 1, py, c);
+        }
+        return;
+    }
+
+    if (inverted) epd->fillRect(x, y, w, h, BBEP_BLACK);
+    else {
+        epd->fillRect(x, y, w, h, BBEP_WHITE);
+        epd->drawRect(x, y, w, h, BBEP_BLACK);
+    }
+    epd->setFont(FONT_12x16);
+    BB_RECT rect = {0, 0, 0, 0};
+    epd->getStringBox(txt.c_str(), &rect);
+    int32_t tx = x + (w - rect.w) / 2;
+    if (tx < x + 4) tx = x + 4;
+    epd->setTextColor(inverted ? BBEP_WHITE : BBEP_BLACK, BBEP_TRANSPARENT);
+    epd->drawString(txt.c_str(), tx, y + (h - 16) / 2);
+}
