@@ -196,6 +196,7 @@ void BarcodeWebServer::handleSettingsGet() {
     PowerStatus ps = Power.readPowerStatus();
     JsonDocument doc;
     doc["sleepEnabled"] = Storage.loadSleepEnabled();
+    doc["autoDimEnabled"] = Storage.loadAutoDimEnabled();
     doc["s3Wake"] = Storage.loadS3WakeEnabled();
     doc["frontlight"] = Power.getFrontlight();
     doc["lightSlot"] = Power.getActiveLightSlot();
@@ -225,6 +226,7 @@ void BarcodeWebServer::handleSettingsSet() {
     }
 
     if (doc["sleepEnabled"].is<bool>()) Storage.saveSleepEnabled(doc["sleepEnabled"].as<bool>());
+    if (doc["autoDimEnabled"].is<bool>()) Storage.saveAutoDimEnabled(doc["autoDimEnabled"].as<bool>());
     if (doc["s3Wake"].is<bool>()) Storage.saveS3WakeEnabled(doc["s3Wake"].as<bool>());
     if (doc["lightPresets"].is<JsonArray>() && doc["lightPresets"].as<JsonArray>().size() >= LIGHT_PRESET_COUNT) {
         uint8_t presets[LIGHT_PRESET_COUNT];

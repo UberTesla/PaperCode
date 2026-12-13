@@ -63,6 +63,8 @@
 #define PREFS_KEY_STA_PASS       "sta_pass"
 #define PREFS_KEY_WIFI_LIST      "wifi_list"
 #define PREFS_KEY_SLEEP_EN       "sleep_en"
+#define PREFS_KEY_AUTO_DIM       "auto_dim"
+#define DEFAULT_AUTO_DIM_EN      true
 #define PREFS_KEY_S3_WAKE        "s3_wake"
 #define PREFS_KEY_FRONTLIGHT     "frontlight"
 #define PREFS_KEY_LIGHT_P1       "light_p1"
@@ -73,6 +75,8 @@
 
 // Power & Input Timing
 #define INACTIVITY_TIMEOUT_MS    180000UL  // 3 minutes before sleep
+#define AUTODIM_DIM_TIMEOUT_MS   30000UL   // 30s before dimming frontlight
+#define AUTODIM_OFF_TIMEOUT_MS   60000UL   // 60s before turning frontlight off
 #define POWER_POLL_INTERVAL_MS   10000UL
 #define BATT_REFRESH_DELTA_PCT   5
 #define SLEEP_BADGE_HOLD_MS      200

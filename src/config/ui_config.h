@@ -15,6 +15,7 @@
 #define DEFAULT_LIGHT_PRESET_3  90
 #define FRONTLIGHT_BAR_LOW_MAX  35
 #define FRONTLIGHT_BAR_MED_MAX  70
+#define AUTODIM_DIM_PCT         FRONTLIGHT_STEP_PCT
 
 // Status Bar Layout (960 x 52) — Top-Center Big Light + Auto-Sleep + Sleep Now
 #define UI_STATUS_BAR_H         52
@@ -143,11 +144,13 @@ static const int32_t UI_BR_TAB_BOUNDS[] = {0, 185, 375, 575, 775, 960};
 #define UI_SET_SLEEP_BOX_Y      282
 #define UI_SET_SLEEP_BOX_H      96
 #define UI_SET_AUTO_BTN_X       36
-#define UI_SET_AUTO_BTN_W       286
-#define UI_SET_S3W_BTN_X        336
-#define UI_SET_S3W_BTN_W        286
-#define UI_SET_RSTCNT_BTN_X     636
-#define UI_SET_RSTCNT_BTN_W     288
+#define UI_SET_AUTO_BTN_W       213
+#define UI_SET_AUTODIM_BTN_X    261
+#define UI_SET_AUTODIM_BTN_W    213
+#define UI_SET_S3W_BTN_X        486
+#define UI_SET_S3W_BTN_W        213
+#define UI_SET_RSTCNT_BTN_X     711
+#define UI_SET_RSTCNT_BTN_W     213
 #define UI_SET_SLEEP_BTN_Y      296
 #define UI_SET_SLEEP_BTN_H      68
 

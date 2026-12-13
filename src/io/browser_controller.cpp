@@ -16,13 +16,14 @@ void BrowserController::open(BrowserTab tab) {
     _targetId = "";
 }
 
-BrowserViewState BrowserController::buildViewState(bool sleepEnabled, bool s3WakeEnabled) const {
+BrowserViewState BrowserController::buildViewState(bool sleepEnabled, bool autoDimEnabled, bool s3WakeEnabled) const {
     BrowserViewState view;
     view.tab = _tab;
     view.page = _page;
     view.confirmDeleteIdx = _confirmDeleteIdx;
     view.confirmResetCounters = _confirmResetCounters;
     view.sleepEnabled = sleepEnabled;
+    view.autoDimEnabled = autoDimEnabled;
     view.s3WakeEnabled = s3WakeEnabled;
     view.lightPct = Power.getFrontlightPercent();
     view.lightSlot = Power.getActiveLightSlot();
@@ -44,7 +45,7 @@ void BrowserController::handleFooterPaging(int16_t px, size_t totalItems) {
     }
 }
 
-BrowserResult BrowserController::handleTap(int16_t px, int16_t py, bool &sleepEnabled, bool &s3WakeEnabled) {
+BrowserResult BrowserController::handleTap(int16_t px, int16_t py, bool &sleepEnabled, bool &autoDimEnabled, bool &s3WakeEnabled, bool wokeAutoDim) {
     if (py <= UI_BR_TAB_H) {
         _confirmDeleteIdx = -1;
         _confirmResetCounters = false;
@@ -62,7 +63,7 @@ BrowserResult BrowserController::handleTap(int16_t px, int16_t py, bool &sleepEn
     if (_tab == TAB_QUEUE) return handleQueueTap(px, py);
     if (_tab == TAB_LIBRARY) return handleLibraryTap(px, py);
     if (_tab == TAB_PLAYLISTS) return handlePlaylistTap(px, py);
-    return handleSettingsTap(px, py, sleepEnabled, s3WakeEnabled);
+    return handleSettingsTap(px, py, sleepEnabled, autoDimEnabled, s3WakeEnabled, wokeAutoDim);
 }
 
 BrowserResult BrowserController::handleQueueTap(int16_t px, int16_t py) {
@@ -194,7 +195,7 @@ BrowserResult BrowserController::handlePlaylistTap(int16_t px, int16_t py) {
     return BR_STAY;
 }
 
-BrowserResult BrowserController::handleSettingsTap(int16_t px, int16_t py, bool &sleepEnabled, bool &s3WakeEnabled) {
+BrowserResult BrowserController::handleSettingsTap(int16_t px, int16_t py, bool &sleepEnabled, bool &autoDimEnabled, bool &s3WakeEnabled, bool wokeAutoDim) {
     if (py >= TOUCH_ZONE_NAV_MIN_Y) {
         _confirmResetCounters = false;
         if (px < UI_SET_FOOT_AP_X) return BR_ENTER_BLE;
@@ -241,12 +242,19 @@ BrowserResult BrowserController::handleSettingsTap(int16_t px, int16_t py, bool 
         _confirmResetCounters = false;
         const uint8_t curSlot = Power.getActiveLightSlot();
         if (px >= UI_SET_BTN_DEC_X && px <= UI_SET_BTN_DEC_X + UI_SET_BTN_DEC_W) {
-            if (curSlot > 0) {
+            if (wokeAutoDim) return BR_NONE;
+            if (curSlot == 0) {
+                Power.restoreLastFrontlight();
+            } else {
                 Power.setLightPreset(curSlot - 1, max<int>(FRONTLIGHT_STEP_PCT, Power.getLightPreset(curSlot - 1) - FRONTLIGHT_STEP_PCT));
             }
         } else if (px >= UI_SET_BTN_INC_X && px <= UI_SET_BTN_INC_X + UI_SET_BTN_INC_W) {
-            if (curSlot == 0) Power.selectLightSlot(1);
-            else Power.setLightPreset(curSlot - 1, min<int>(100, Power.getLightPreset(curSlot - 1) + FRONTLIGHT_STEP_PCT));
+            if (wokeAutoDim) return BR_NONE;
+            if (curSlot == 0) {
+                Power.restoreLastFrontlight();
+            } else {
+                Power.setLightPreset(curSlot - 1, min<int>(100, Power.getLightPreset(curSlot - 1) + FRONTLIGHT_STEP_PCT));
+            }
         } else if (px >= UI_SET_BTN_MAX_X && px <= UI_SET_BTN_MAX_X + UI_SET_BTN_MAX_W) {
             const uint8_t slot = (curSlot > 0) ? curSlot : LIGHT_PRESET_COUNT;
             Power.setLightPreset(slot - 1, 100);
@@ -259,10 +267,15 @@ BrowserResult BrowserController::handleSettingsTap(int16_t px, int16_t py, bool 
     }
 
     if (py >= UI_SET_SLEEP_BOX_Y && py <= UI_SET_SLEEP_BOX_Y + UI_SET_SLEEP_BOX_H) {
-        if (px < UI_SET_S3W_BTN_X) {
+        if (px < UI_SET_AUTODIM_BTN_X) {
             _confirmResetCounters = false;
             sleepEnabled = !sleepEnabled;
             Storage.saveSleepEnabled(sleepEnabled);
+        } else if (px < UI_SET_S3W_BTN_X) {
+            _confirmResetCounters = false;
+            autoDimEnabled = !autoDimEnabled;
+            Storage.saveAutoDimEnabled(autoDimEnabled);
+            if (!autoDimEnabled) Power.wakeAutoDim();
         } else if (px < UI_SET_RSTCNT_BTN_X) {
             _confirmResetCounters = false;
             s3WakeEnabled = !s3WakeEnabled;

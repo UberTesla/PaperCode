@@ -24,6 +24,7 @@ bool load(fs::FS &fs, PersistedSettings &out) {
     PersistedSettings parsed;
     parsed.activeIndex = doc["activeIndex"] | 0;
     parsed.sleepEnabled = doc["sleepEnabled"] | true;
+    parsed.autoDimEnabled = doc["autoDimEnabled"] | DEFAULT_AUTO_DIM_EN;
     parsed.s3WakeEnabled = doc["s3WakeEnabled"] | false;
     parsed.frontlight = static_cast<uint8_t>(constrain(doc["frontlight"] | DEFAULT_FRONTLIGHT, 0, 255));
     const int slot = doc["lightSlot"] | 0;
@@ -55,6 +56,7 @@ bool save(fs::FS &fs, const PersistedSettings &settings) {
     JsonDocument doc;
     doc["activeIndex"] = settings.activeIndex;
     doc["sleepEnabled"] = settings.sleepEnabled;
+    doc["autoDimEnabled"] = settings.autoDimEnabled;
     doc["s3WakeEnabled"] = settings.s3WakeEnabled;
     doc["frontlight"] = settings.frontlight;
     doc["lightSlot"] = settings.lightSlot;

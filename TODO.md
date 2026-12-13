@@ -23,3 +23,5 @@
 - [x] The problem with the current capture page setup is you can't actually connect to the networked t5 to accept the capture page without first accepting the agreement on said capture page.
 - [x] Library, queue, settings do not persist when launching from m5 launcher.
 - [x] still wont reboot into m5 from menu option.
+- [x] Autodim (step down to 5% after 30s, off after 60s, with Settings toggle)
+- [x] If backlight is off when button is pressed, turn it on without adjusting level.

@@ -14,6 +14,7 @@ struct SavedWifiNetwork {
 struct PersistedSettings {
     int activeIndex;
     bool sleepEnabled;
+    bool autoDimEnabled;
     bool s3WakeEnabled;
     uint8_t frontlight;
     uint8_t lightPresets[LIGHT_PRESET_COUNT];
@@ -23,6 +24,7 @@ struct PersistedSettings {
     PersistedSettings()
         : activeIndex(0),
           sleepEnabled(true),
+          autoDimEnabled(DEFAULT_AUTO_DIM_EN),
           s3WakeEnabled(false),
           frontlight(DEFAULT_FRONTLIGHT),
           lightPresets{DEFAULT_LIGHT_PRESET_1, DEFAULT_LIGHT_PRESET_2, DEFAULT_LIGHT_PRESET_3},

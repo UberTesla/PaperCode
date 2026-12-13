@@ -97,6 +97,7 @@ void StorageAdapter::loadCacheFromNvs() {
     prefs.begin(PREFS_NAMESPACE, true);
     nvsData.activeIndex = prefs.getInt(PREFS_KEY_ACTIVE_IDX, 0);
     nvsData.sleepEnabled = prefs.getBool(PREFS_KEY_SLEEP_EN, true);
+    nvsData.autoDimEnabled = prefs.getBool(PREFS_KEY_AUTO_DIM, DEFAULT_AUTO_DIM_EN);
     nvsData.s3WakeEnabled = prefs.getBool(PREFS_KEY_S3_WAKE, false);
     nvsData.frontlight = prefs.getUChar(PREFS_KEY_FRONTLIGHT, DEFAULT_FRONTLIGHT);
     nvsData.lightPresets[0] = SettingsFile::snapLightPresetPct(prefs.getUChar(PREFS_KEY_LIGHT_P1, DEFAULT_LIGHT_PRESET_1));
@@ -239,6 +240,13 @@ bool StorageAdapter::loadSleepEnabled() { if (!_cacheReady) loadCacheFromNvs(); 
 void StorageAdapter::saveSleepEnabled(bool enabled) {
     _cache.sleepEnabled = enabled;
     withPrefsWrite([enabled](Preferences &p) { p.putBool(PREFS_KEY_SLEEP_EN, enabled); });
+    persistSettingsFile();
+}
+
+bool StorageAdapter::loadAutoDimEnabled() { if (!_cacheReady) loadCacheFromNvs(); return _cache.autoDimEnabled; }
+void StorageAdapter::saveAutoDimEnabled(bool enabled) {
+    _cache.autoDimEnabled = enabled;
+    withPrefsWrite([enabled](Preferences &p) { p.putBool(PREFS_KEY_AUTO_DIM, enabled); });
     persistSettingsFile();
 }
 

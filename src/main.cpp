@@ -19,10 +19,10 @@
 
 enum ActiveView { VIEW_BARCODE = 0, VIEW_PORTAL, VIEW_BROWSER, VIEW_EDITOR, VIEW_KEYBOARD };
 
-static uint32_t lastActivityTime = 0, lastPowerPollTime = 0;
+static uint32_t lastActivityTime = 0, lastInputActivityTime = 0, lastPowerPollTime = 0;
 static SyncMode syncMode = SYNC_OFF;
 static ActiveView activeView = VIEW_BARCODE;
-static bool sleepEnabled = true, s3WakeEnabled = false;
+static bool sleepEnabled = true, autoDimEnabled = DEFAULT_AUTO_DIM_EN, s3WakeEnabled = false;
 static bool lastWifiClientActive = false, lastUsbActive = false;
 static bool bootWasPressed = false;
 static uint32_t bootLastEdgeMs = 0;
@@ -53,7 +53,7 @@ static void refreshActiveBarcode() {
 
 static void refreshBrowser() {
     activeView = VIEW_BROWSER;
-    Display.showBrowser(Browser.buildViewState(sleepEnabled, s3WakeEnabled));
+    Display.showBrowser(Browser.buildViewState(sleepEnabled, autoDimEnabled, s3WakeEnabled));
     lastActivityTime = millis();
 }
 
@@ -159,6 +159,7 @@ static void performSleep() {
         Display.clearExpanderInterrupt();
         bootWasPressed = (digitalRead(PIN_BTN_BOOT) == LOW);
         bootLastEdgeMs = millis();
+        lastInputActivityTime = millis();
         Queue.next();
         refreshActiveBarcode();
         return;
@@ -170,6 +171,8 @@ static void performSleep() {
 static void handleButtonEvent(ButtonEvent ev) {
     if (ev == BTN_NONE) return;
     lastActivityTime = millis();
+    lastInputActivityTime = millis();
+    Power.wakeAutoDim();
     if (ev == BTN_SINGLE_CLICK) {
         if (activeView != VIEW_BARCODE && activeView != VIEW_PORTAL) { refreshActiveBarcode(); return; }
         if (syncMode != SYNC_OFF) { leavePortalOrExitSync(); return; }
@@ -186,6 +189,8 @@ static void handleTouchInput() {
     int16_t px = 0, py = 0;
     if (!Touch.pollTap(px, py)) return;
     lastActivityTime = millis();
+    lastInputActivityTime = millis();
+    const bool wokeAutoDim = Power.wakeAutoDim();
 
     if (activeView == VIEW_KEYBOARD) {
         KeyboardResult res = Keyboard.handleTap(px, py);
@@ -205,7 +210,8 @@ static void handleTouchInput() {
         return;
     }
     if (activeView == VIEW_BROWSER) {
-        BrowserResult res = Browser.handleTap(px, py, sleepEnabled, s3WakeEnabled);
+        BrowserResult res = Browser.handleTap(px, py, sleepEnabled, autoDimEnabled, s3WakeEnabled, wokeAutoDim);
+        if (res == BR_NONE) return;
         if (res == BR_STAY) refreshBrowser();
         else if (res == BR_CLOSE_SHOW_BARCODE) refreshActiveBarcode();
         else if (res == BR_NEW_BARCODE) { Editor.openNewBarcode(); refreshEditor(); }
@@ -236,6 +242,7 @@ static void handleTouchInput() {
         Browser.open(TAB_LIBRARY);
         refreshBrowser();
     } else if (action == TOUCH_LIGHT) {
+        if (wokeAutoDim) return;
         Storage.saveLightSlot(Power.cycleLightSlot());
         Storage.saveFrontlight(Power.getFrontlight());
         if (activeView == VIEW_BARCODE) refreshActiveBarcode();
@@ -254,7 +261,10 @@ static void handleTouchInput() {
 
 static void syncSettingsFromStorage() {
     sleepEnabled = Storage.loadSleepEnabled();
+    autoDimEnabled = Storage.loadAutoDimEnabled();
     s3WakeEnabled = Storage.loadS3WakeEnabled();
+    lastInputActivityTime = millis();
+    Power.wakeAutoDim();
     if (activeView == VIEW_BARCODE) refreshActiveBarcode();
 }
 
@@ -265,6 +275,7 @@ void setup() {
     pinMode(PIN_BTN_BOOT, INPUT_PULLUP);
     Display.begin(); Storage.begin();
     sleepEnabled = Storage.loadSleepEnabled();
+    autoDimEnabled = Storage.loadAutoDimEnabled();
     s3WakeEnabled = Storage.loadS3WakeEnabled();
     uint8_t presets[LIGHT_PRESET_COUNT];
     Storage.loadLightPresets(presets);
@@ -285,7 +296,7 @@ void setup() {
     bootWasPressed = (digitalRead(PIN_BTN_BOOT) == LOW);
     bootLastEdgeMs = millis();
     refreshActiveBarcode();
-    lastActivityTime = millis(); lastPowerPollTime = millis();
+    lastActivityTime = millis(); lastInputActivityTime = millis(); lastPowerPollTime = millis();
 }
 
 void loop() {
@@ -293,7 +304,7 @@ void loop() {
     if (pollBootPress()) handleButtonEvent(BTN_SINGLE_CLICK);
     handleTouchInput();
     UsbBridge.handle();
-    if (UsbBridge.shouldPreview()) { UsbBridge.clearPreviewFlag(); refreshActiveBarcode(); }
+    if (UsbBridge.shouldPreview()) { UsbBridge.clearPreviewFlag(); lastInputActivityTime = millis(); Power.wakeAutoDim(); refreshActiveBarcode(); }
     if (UsbBridge.shouldRefreshSettings()) { UsbBridge.clearSettingsRefreshFlag(); syncSettingsFromStorage(); }
     const bool usbNow = UsbBridge.hasActiveClient();
     if (usbNow != lastUsbActive) { lastUsbActive = usbNow; if (activeView == VIEW_BARCODE) refreshActiveBarcode(); }
@@ -307,7 +318,7 @@ void loop() {
             if (activeView == VIEW_BARCODE) refreshActiveBarcode();
             else if (!WebManager.isStaMode()) showActiveWifiPortal();
         }
-        if (WebManager.shouldPreview()) { WebManager.clearPreviewFlag(); refreshActiveBarcode(); }
+        if (WebManager.shouldPreview()) { WebManager.clearPreviewFlag(); lastInputActivityTime = millis(); Power.wakeAutoDim(); refreshActiveBarcode(); }
         if (WebManager.shouldRefreshSettings()) { WebManager.clearSettingsRefreshFlag(); syncSettingsFromStorage(); }
         if (WebManager.shouldRefreshPortalUi()) {
             WebManager.clearPortalUiRefreshFlag();
@@ -324,7 +335,7 @@ void loop() {
             else Display.showBlePortal(DeviceIdentity::getBleDeviceName(), DeviceIdentity::getBleMac(),
                                        BleSync.isConnected(), BLE_COMPANION_URL);
         }
-        if (BleSync.shouldPreview()) { BleSync.clearPreviewFlag(); refreshActiveBarcode(); }
+        if (BleSync.shouldPreview()) { BleSync.clearPreviewFlag(); lastInputActivityTime = millis(); Power.wakeAutoDim(); refreshActiveBarcode(); }
         if (BleSync.shouldRefreshSettings()) { BleSync.clearSettingsRefreshFlag(); syncSettingsFromStorage(); }
         if (BleSync.shouldExitBle()) { BleSync.clearExitFlag(); exitSyncMode(); }
     } else if (sleepEnabled && (millis() - lastActivityTime > INACTIVITY_TIMEOUT_MS)) {
@@ -338,5 +349,6 @@ void loop() {
             refreshActiveBarcode();
         }
     }
+    Power.updateAutoDim(autoDimEnabled, millis() - lastInputActivityTime);
     delay(LOOP_POLL_DELAY_MS);
 }

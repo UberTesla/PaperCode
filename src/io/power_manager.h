@@ -10,6 +10,12 @@ enum ChargeState {
     CHARGE_USB_ONLY
 };
 
+enum AutoDimState {
+    AUTODIM_ACTIVE = 0,
+    AUTODIM_DIMMED,
+    AUTODIM_OFF
+};
+
 struct PowerStatus {
     bool hasBattery;
     float voltageV;
@@ -39,6 +45,11 @@ public:
     uint8_t getActiveLightSlot() const { return _activeSlot; }
     uint8_t selectLightSlot(uint8_t slot);
     uint8_t cycleLightSlot();
+    uint8_t restoreLastFrontlight();
+    void updateAutoDim(bool enabled, uint32_t idleMs);
+    bool wakeAutoDim();
+    bool isAutoDimmed() const { return _autoDimState != AUTODIM_ACTIVE; }
+    bool isBacklightHardwareOff() const { return _outputPwm == 0; }
 
     PowerStatus readPowerStatus();
     String formatBatteryText(const PowerStatus &st) const;
@@ -58,7 +69,15 @@ private:
     uint8_t _frontlightPct;
     uint8_t _lightPresets[LIGHT_PRESET_COUNT];
     uint8_t _activeSlot;
+    uint8_t _lastOnSlot;
+    uint8_t _lastOnPwm;
+    bool _restoreOnNextPress;
+    AutoDimState _autoDimState;
+    uint8_t _outputPwm;
 
+    void attachBacklightPwm();
+    void driveBacklightHardOff();
+    void writeBacklightPwm(uint8_t pwm);
     void applyFrontlightRaw(uint8_t pwm, uint8_t pct);
     void syncActiveSlotForPct(uint8_t pct);
     bool readBQ27220Word(uint8_t reg, uint16_t &value);

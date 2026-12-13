@@ -116,6 +116,7 @@ bool BleManager::processExtendedJsonCommand(const String &cmd, const String &jso
 
     if (cmd == "settings_set") {
         if (doc["sleepEnabled"].is<bool>()) Storage.saveSleepEnabled(doc["sleepEnabled"].as<bool>());
+        if (doc["autoDimEnabled"].is<bool>()) Storage.saveAutoDimEnabled(doc["autoDimEnabled"].as<bool>());
         if (doc["s3Wake"].is<bool>()) Storage.saveS3WakeEnabled(doc["s3Wake"].as<bool>());
         if (doc["lightPresets"].is<JsonArray>() && doc["lightPresets"].as<JsonArray>().size() >= LIGHT_PRESET_COUNT) {
             uint8_t presets[LIGHT_PRESET_COUNT];
@@ -173,6 +174,7 @@ void BleManager::sendSettingsResponse() {
     doc["cmd"] = "settings_get";
     doc["success"] = true;
     doc["sleepEnabled"] = Storage.loadSleepEnabled();
+    doc["autoDimEnabled"] = Storage.loadAutoDimEnabled();
     doc["s3Wake"] = Storage.loadS3WakeEnabled();
     doc["frontlight"] = Power.getFrontlight();
     doc["lightSlot"] = Power.getActiveLightSlot();

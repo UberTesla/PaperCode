@@ -225,6 +225,7 @@ input[type=range]{width:100%;accent-color:var(--accent);min-block-size:40px}
   <div class="dlg-hdr"><h1 id="settingsDlgTitle" class="dlg-title">Device Settings</h1><button type="button" class="btn-ghost btn-sm" id="closeSettingsX" aria-label="Close">✕</button></div>
   <div class="info-box" id="deviceInfoBox">Loading device info...</div>
   <label class="check-row"><span>Auto-Sleep after 3 min inactivity</span><input type="checkbox" id="sleepEnToggle"></label>
+  <label class="check-row"><span>Auto-Dim Frontlight (30s dim / 60s off)</span><input type="checkbox" id="autoDimToggle"></label>
   <label class="check-row"><span>Wake &amp; Advance on S3 Button (Light Sleep)</span><input type="checkbox" id="s3WakeToggle"></label>
   <div class="field">
     <label for="lightRange">Frontlight Brightness: <span id="lightPctText">0%</span></label>
@@ -274,7 +275,7 @@ input[type=range]{width:100%;accent-color:var(--accent);min-block-size:40px}
 const NUS_SVC='6e400001-b5a3-f393-e0a9-e50e24dcca9e',NUS_RX='6e400002-b5a3-f393-e0a9-e50e24dcca9e',NUS_TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 let transport='none',device=null,rxChar=null,txChar=null,usbPort=null,usbWriter=null,usbReader=null;
 let rxBuffer='',pendingResolve=null,cmdChain=Promise.resolve(),deferredPrompt=null;
-let state={items:[],library:[],playlists:[],queue:[],activeIndex:0,activePlaylistId:'',sleepEnabled:true,s3Wake:false,frontlight:0,lightSlot:0,lightPresets:[25,55,90],deviceName:'PaperCode',mac:'',battery:'',storage:'Flash',charging:false};
+let state={items:[],library:[],playlists:[],queue:[],activeIndex:0,activePlaylistId:'',sleepEnabled:true,autoDimEnabled:true,s3Wake:false,frontlight:0,lightSlot:0,lightPresets:[25,55,90],deviceName:'PaperCode',mac:'',battery:'',storage:'Flash',charging:false};
 let editLibId='',editPlId='',editPlItemIds=[],videoStream=null,zxingReader=null;
 const itemDlg=document.getElementById('itemDialog'),plDlg=document.getElementById('playlistDialog'),settingsDlg=document.getElementById('settingsDialog'),wifiDlg=document.getElementById('wifiDialog');
 
@@ -551,10 +552,11 @@ async function savePresetsFromUi(){renderSettingsLight(await sendCmd({cmd:'setti
 document.getElementById('openSettingsBtn').addEventListener('click',async()=>{
   settingsDlg.showModal();const st=await sendCmd({cmd:'settings_get'});
   document.getElementById('deviceInfoBox').innerHTML=`<strong>Device:</strong> ${esc(st.deviceName)}<br><strong>MAC:</strong> ${esc(st.mac)}<br><strong>Power:</strong> ${esc(st.battery)}`;
-  document.getElementById('sleepEnToggle').checked=!!st.sleepEnabled;document.getElementById('s3WakeToggle').checked=!!st.s3Wake;renderSettingsLight(st);
+  document.getElementById('sleepEnToggle').checked=!!st.sleepEnabled;document.getElementById('autoDimToggle').checked=st.autoDimEnabled!==false;document.getElementById('s3WakeToggle').checked=!!st.s3Wake;renderSettingsLight(st);
 });
 document.getElementById('closeSettingsBtn').addEventListener('click',()=>settingsDlg.close());
 document.getElementById('sleepEnToggle').addEventListener('change',async e=>{await sendCmd({cmd:'settings_set',sleepEnabled:e.target.checked});await loadState();});
+document.getElementById('autoDimToggle').addEventListener('change',async e=>{await sendCmd({cmd:'settings_set',autoDimEnabled:e.target.checked});await loadState();});
 document.getElementById('s3WakeToggle').addEventListener('change',async e=>{await sendCmd({cmd:'settings_set',s3Wake:e.target.checked});await loadState();});
 document.getElementById('lightRange').addEventListener('input',e=>setLightPct(Number(e.target.value),false));
 document.getElementById('lightRange').addEventListener('change',e=>setLightPct(Number(e.target.value),true));

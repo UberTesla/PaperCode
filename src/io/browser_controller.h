@@ -11,7 +11,8 @@ enum BrowserTab {
 };
 
 enum BrowserResult {
-    BR_STAY = 0,
+    BR_NONE = 0,
+    BR_STAY,
     BR_CLOSE_SHOW_BARCODE,
     BR_NEW_BARCODE,
     BR_EDIT_BARCODE,
@@ -29,6 +30,7 @@ struct BrowserViewState {
     int confirmDeleteIdx;
     bool confirmResetCounters;
     bool sleepEnabled;
+    bool autoDimEnabled;
     bool s3WakeEnabled;
     uint8_t lightPct;
     uint8_t lightSlot;
@@ -40,8 +42,8 @@ class BrowserController {
 public:
     BrowserController();
     void open(BrowserTab tab = TAB_LIBRARY);
-    BrowserViewState buildViewState(bool sleepEnabled, bool s3WakeEnabled) const;
-    BrowserResult handleTap(int16_t px, int16_t py, bool &sleepEnabled, bool &s3WakeEnabled);
+    BrowserViewState buildViewState(bool sleepEnabled, bool autoDimEnabled, bool s3WakeEnabled) const;
+    BrowserResult handleTap(int16_t px, int16_t py, bool &sleepEnabled, bool &autoDimEnabled, bool &s3WakeEnabled, bool wokeAutoDim);
     const String &getTargetId() const { return _targetId; }
 
 private:
@@ -54,7 +56,7 @@ private:
     BrowserResult handleQueueTap(int16_t px, int16_t py);
     BrowserResult handleLibraryTap(int16_t px, int16_t py);
     BrowserResult handlePlaylistTap(int16_t px, int16_t py);
-    BrowserResult handleSettingsTap(int16_t px, int16_t py, bool &sleepEnabled, bool &s3WakeEnabled);
+    BrowserResult handleSettingsTap(int16_t px, int16_t py, bool &sleepEnabled, bool &autoDimEnabled, bool &s3WakeEnabled, bool wokeAutoDim);
     void handleFooterPaging(int16_t px, size_t totalItems);
 };
 

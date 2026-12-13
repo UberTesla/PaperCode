@@ -184,6 +184,7 @@ void BleManager::sendQueueResponse(bool includeItems) {
     doc["charging"] = (ps.chargeState == CHARGE_CHARGING);
     doc["chargeState"] = static_cast<int>(ps.chargeState);
     doc["sleepEnabled"] = Storage.loadSleepEnabled();
+    doc["autoDimEnabled"] = Storage.loadAutoDimEnabled();
     doc["s3Wake"] = Storage.loadS3WakeEnabled();
     doc["frontlight"] = Power.getFrontlight();
     doc["lightSlot"] = Power.getActiveLightSlot();

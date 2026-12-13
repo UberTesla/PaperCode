@@ -29,6 +29,9 @@ public:
     bool loadSleepEnabled();
     void saveSleepEnabled(bool enabled);
 
+    bool loadAutoDimEnabled();
+    void saveAutoDimEnabled(bool enabled);
+
     bool loadS3WakeEnabled();
     void saveS3WakeEnabled(bool enabled);
 
