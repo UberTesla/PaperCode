@@ -5,7 +5,8 @@
 enum KeyboardPage {
     KB_UPPER = 0,
     KB_LOWER,
-    KB_NUM
+    KB_NUM,
+    KB_SYM2
 };
 
 enum KeyboardResult {

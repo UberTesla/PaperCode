@@ -2,3 +2,4 @@
 .vscode/
 *.elf
 *.map
+compile_commands.json

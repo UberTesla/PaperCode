@@ -156,22 +156,26 @@ static const int32_t UI_BR_TAB_BOUNDS[] = {0, 185, 375, 575, 775, 960};
 
 #define UI_SET_INFO_BOX_Y       388
 #define UI_SET_INFO_BOX_H       84
-#define UI_SET_INFO_TEXT_MAX_W  580
+#define UI_SET_INFO_TEXT_MAX_W  470
 #define UI_SET_XFER_BTN_Y       397
 #define UI_SET_XFER_BTN_H       66
-#define UI_SET_EXPORT_BTN_X     636
-#define UI_SET_EXPORT_BTN_W     138
-#define UI_SET_IMPORT_BTN_X     786
-#define UI_SET_IMPORT_BTN_W     138
+#define UI_SET_EXPORT_BTN_X     524
+#define UI_SET_EXPORT_BTN_W     126
+#define UI_SET_MERGE_BTN_X      660
+#define UI_SET_MERGE_BTN_W      126
+#define UI_SET_IMPORT_BTN_X     796
+#define UI_SET_IMPORT_BTN_W     128
 
 #define UI_SET_FOOT_BLE_X       20
-#define UI_SET_FOOT_BLE_W       215
-#define UI_SET_FOOT_AP_X        248
-#define UI_SET_FOOT_AP_W        215
-#define UI_SET_FOOT_LAN_X       476
-#define UI_SET_FOOT_LAN_W       225
-#define UI_SET_FOOT_REBOOT_X    714
-#define UI_SET_FOOT_REBOOT_W    226
+#define UI_SET_FOOT_BLE_W       174
+#define UI_SET_FOOT_AP_X        206
+#define UI_SET_FOOT_AP_W        174
+#define UI_SET_FOOT_LAN_X       392
+#define UI_SET_FOOT_LAN_W       174
+#define UI_SET_FOOT_WIFI_X      578
+#define UI_SET_FOOT_WIFI_W      174
+#define UI_SET_FOOT_REBOOT_X    764
+#define UI_SET_FOOT_REBOOT_W    176
 
 // On-Screen Touch Keyboard & Editor Layout
 #define UI_KB_HEADER_H          54
@@ -210,8 +214,10 @@ static const int32_t UI_BR_TAB_BOUNDS[] = {0, 185, 375, 575, 775, 960};
 #define UI_WP_ROW_H             80
 #define UI_WP_ROW_STEP          86
 #define UI_WP_ITEMS_PER_PAGE    4
-#define UI_WP_PASS_BTN_X        760
-#define UI_WP_PASS_BTN_W        164
+#define UI_WP_PASS_BTN_X        640
+#define UI_WP_PASS_BTN_W        154
+#define UI_WP_DEL_BTN_X         804
+#define UI_WP_DEL_BTN_W         120
 #define UI_WP_SSID_MAX_LEN      32
 #define UI_WP_PASS_MAX_LEN      64
 

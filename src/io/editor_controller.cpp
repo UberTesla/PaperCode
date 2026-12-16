@@ -1,9 +1,10 @@
 #include "editor_controller.h"
+#include "../config/app_config.h"
 #include "../config/ui_config.h"
 
 EditorController Editor;
 
-EditorController::EditorController() : _mode(ED_NONE), _activeField(EF_NONE), _isNew(true), _page(0) {}
+EditorController::EditorController() : _mode(ED_MODE_NONE), _activeField(EF_NONE), _isNew(true), _page(0) {}
 
 void EditorController::openNewBarcode() {
     _mode = ED_BARCODE;
@@ -84,7 +85,7 @@ String EditorController::getKeyboardInitialValue() const {
 }
 
 size_t EditorController::getKeyboardMaxLen() const {
-    return (_activeField == EF_CODE) ? 120 : 48;
+    return (_activeField == EF_CODE) ? EDITOR_CODE_MAX_LEN : EDITOR_TEXT_MAX_LEN;
 }
 
 void EditorController::applyKeyboardValue(const String &val) {

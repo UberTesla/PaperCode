@@ -411,7 +411,8 @@ async function setLightPct(pct,save){const p=Math.min(100,Math.max(0,Math.round(
 async function savePresetsFromUi(){renderSettingsLight(await api('/api/settings',{lightPresets:[Number(document.getElementById('preset1Sel').value),Number(document.getElementById('preset2Sel').value),Number(document.getElementById('preset3Sel').value)]}));}
 document.getElementById('openSettingsBtn').addEventListener('click',async()=>{
   settingsDlg.showModal();const st=await api('/api/settings');
-  document.getElementById('deviceInfoBox').innerHTML=`<strong>Device:</strong> ${esc(st.deviceName)}<br><strong>MAC:</strong> ${esc(st.mac)}<br><strong>Power:</strong> ${esc(st.battery)}`;
+  const fw=st.fwVersion?`<br><strong>Firmware:</strong> v${esc(st.fwVersion)}`:'';
+  document.getElementById('deviceInfoBox').innerHTML=`<strong>Device:</strong> ${esc(st.deviceName)}<br><strong>MAC:</strong> ${esc(st.mac)}<br><strong>Power:</strong> ${esc(st.battery)}${fw}`;
   document.getElementById('sleepEnToggle').checked=!!st.sleepEnabled;document.getElementById('autoDimToggle').checked=st.autoDimEnabled!==false;document.getElementById('s3WakeToggle').checked=!!st.s3Wake;renderSettingsLight(st);
 });
 document.getElementById('closeSettingsBtn').addEventListener('click',()=>settingsDlg.close());
@@ -518,27 +519,50 @@ document.getElementById('doExportBtn').addEventListener('click',()=>{const inc=d
 document.getElementById('doImportBtn').addEventListener('click',()=>document.getElementById('importFile').click());
 document.getElementById('importFile').addEventListener('change',ev=>{const f=ev.target.files[0];ev.target.value='';if(!f)return;const r=new FileReader();r.onload=async()=>{const merge=document.getElementById('importModeSel').value==='merge'?1:0,impSet=document.getElementById('impSettingsToggle').checked?1:0;const res=await fetch(`/api/import?merge=${merge}&settings=${impSet}`,{method:'POST',headers:{'Content-Type':'application/json'},body:r.result});if(res.ok){transferDlg.close();await loadState();alert('Import complete.');}else alert('Import failed');};r.readAsText(f);});
 
+function mapScannedFormat(fmt){
+  const f=String(fmt||'').toLowerCase();
+  if(f.includes('qr')||f.includes('aztec')||f.includes('data_matrix')||f.includes('datamatrix')||f.includes('pdf'))return 'qr';
+  if(f.includes('code_128')||f.includes('code128')||f.includes('ean')||f.includes('upc')||f.includes('code_39')||f.includes('code39')||f.includes('codabar')||f.includes('itf'))return 'code128';
+  return 'auto';
+}
+function fillScanned(val,fmt){
+  document.getElementById('itemCode').value=val;
+  if(fmt)document.getElementById('itemType').value=mapScannedFormat(fmt);
+  if(!document.getElementById('itemTitle').value)document.getElementById('itemTitle').value='Scanned Card';
+  stopCamera();
+}
 async function startCameraScan(appendQ){
   openAddModal(appendQ);const video=document.getElementById('scanner-video'),prompt=document.getElementById('cameraPrompt');prompt.hidden=false;
-  if('BarcodeDetector' in window){
-    try{
-      videoStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
-      video.srcObject=videoStream;video.style.display='block';await video.play();
-      const det=new BarcodeDetector();
-      const t=setInterval(async()=>{
-        if(!videoStream){clearInterval(t);return;}
-        try{const h=await det.detect(video);if(h.length){document.getElementById('itemCode').value=h[0].rawValue;if(!document.getElementById('itemTitle').value)document.getElementById('itemTitle').value='Scanned Card';stopCamera();clearInterval(t);}}catch(e){}
-      },300);
-    }catch(e){}
+  if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    prompt.textContent='Live camera requires HTTPS. Use "Snap / Upload Photo" below, or connect via the HTTPS Companion PWA.';
+    return;
+  }
+  if(!('BarcodeDetector' in window)){
+    prompt.textContent='Live browser BarcodeDetector is unavailable here. Use "Snap / Upload Photo" below or the HTTPS Companion PWA.';
+    return;
+  }
+  prompt.textContent='Point camera at barcode, or snap a photo below:';
+  try{
+    videoStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+    video.srcObject=videoStream;video.style.display='block';await video.play();
+    const det=new BarcodeDetector();
+    const t=setInterval(async()=>{
+      if(!videoStream){clearInterval(t);return;}
+      try{const h=await det.detect(video);if(h.length){fillScanned(h[0].rawValue,h[0].format);clearInterval(t);}}catch(e){}
+    },300);
+  }catch(e){
+    prompt.textContent='Camera blocked or unavailable ('+(e&&e.message?e.message:'permission denied')+'). Use "Snap / Upload Photo" below.';
   }
 }
 document.getElementById('snapPhotoBtn').addEventListener('click',()=>document.getElementById('photoFile').click());
 document.getElementById('photoFile').addEventListener('change',async ev=>{
-  const f=ev.target.files[0];if(!f)return;
+  const f=ev.target.files[0];ev.target.value='';if(!f)return;
   if(!('BarcodeDetector' in window)){alert('Offline photo decoding requires Android Chrome or the HTTPS/PWA Companion App.');return;}
-  const bmp=await createImageBitmap(f),det=new BarcodeDetector(),hits=await det.detect(bmp);
-  if(hits.length){document.getElementById('itemCode').value=hits[0].rawValue;if(!document.getElementById('itemTitle').value)document.getElementById('itemTitle').value='Scanned Card';stopCamera();}
-  else alert('No barcode found in photo.');
+  try{
+    const bmp=await createImageBitmap(f),det=new BarcodeDetector(),hits=await det.detect(bmp);
+    if(hits.length)fillScanned(hits[0].rawValue,hits[0].format);
+    else alert('No barcode found in photo.');
+  }catch(e){alert('Could not decode photo: '+(e&&e.message?e.message:'unsupported image'));}
 });
 document.getElementById('scanCardBtn').addEventListener('click',()=>startCameraScan(true));
 document.getElementById('libScanBtn').addEventListener('click',()=>startCameraScan(false));

@@ -7,7 +7,7 @@
 WifiPickerController WifiPicker;
 
 WifiPickerController::WifiPickerController()
-    : _tab(WPT_SAVED), _kbStage(WPK_NONE), _page(0) {}
+    : _tab(WPT_SAVED), _kbStage(WPK_NONE), _page(0), _confirmDeleteIdx(-1) {}
 
 bool WifiPickerController::isSavedSsid(const String &ssid) const {
     for (const auto &net : _saved) {
@@ -23,6 +23,7 @@ void WifiPickerController::open(const String &failedSsid) {
     _pendingSsid = "";
     _selectedSsid = "";
     _page = 0;
+    _confirmDeleteIdx = -1;
     _saved = Storage.loadSavedWifiNetworks();
     _scanned.clear();
     _statusMsg = (failedSsid.length() > 0)
@@ -71,21 +72,24 @@ void WifiPickerController::runScan() {
 
     _tab = WPT_SCAN;
     _page = 0;
+    _confirmDeleteIdx = -1;
     _statusMsg = _scanned.empty()
                      ? "No nearby networks found. Rescan or tap + New Wi-Fi."
                      : ("Found " + String(_scanned.size()) + " network(s). Tap one to join:");
 }
 
 WifiPickerViewState WifiPickerController::buildViewState() const {
-    return {_tab, _failedSsid, _statusMsg, _page, _saved, _scanned};
+    return {_tab, _failedSsid, _statusMsg, _page, _confirmDeleteIdx, _saved, _scanned};
 }
 
 WifiPickerResult WifiPickerController::handleTap(int16_t px, int16_t py) {
     if (py <= UI_WP_HEADER_H) {
+        _confirmDeleteIdx = -1;
         return (px >= UI_WP_CLOSE_X) ? WP_CANCEL : WP_NONE;
     }
 
     if (py >= UI_WP_SUB_Y && py <= UI_WP_SUB_Y + UI_WP_SUB_H) {
+        _confirmDeleteIdx = -1;
         if (px < UI_WP_TAB_SCAN_X) {
             _tab = WPT_SAVED;
             _page = 0;
@@ -102,6 +106,7 @@ WifiPickerResult WifiPickerController::handleTap(int16_t px, int16_t py) {
     const size_t totalPages = max<size_t>(1, (totalItems + UI_WP_ITEMS_PER_PAGE - 1) / UI_WP_ITEMS_PER_PAGE);
 
     if (py >= TOUCH_ZONE_NAV_MIN_Y) {
+        _confirmDeleteIdx = -1;
         if (px < TOUCH_ZONE_PREV_MAX_X) {
             if (_page > 0) { _page--; return WP_STAY; }
             return WP_NONE;
@@ -111,15 +116,30 @@ WifiPickerResult WifiPickerController::handleTap(int16_t px, int16_t py) {
         return WP_NONE;
     }
 
-    if (py < UI_WP_LIST_Y) return WP_NONE;
+    if (py < UI_WP_LIST_Y) { _confirmDeleteIdx = -1; return WP_NONE; }
     const int row = (py - UI_WP_LIST_Y) / UI_WP_ROW_STEP;
     const int offsetY = (py - UI_WP_LIST_Y) % UI_WP_ROW_STEP;
     const size_t idx = _page * UI_WP_ITEMS_PER_PAGE + static_cast<size_t>(row);
     if (row < 0 || row >= UI_WP_ITEMS_PER_PAGE || offsetY > UI_WP_ROW_H || idx >= totalItems) {
+        _confirmDeleteIdx = -1;
         return WP_NONE;
     }
 
     if (_tab == WPT_SAVED) {
+        if (px >= UI_WP_DEL_BTN_X) {
+            if (_confirmDeleteIdx == row) {
+                const String removedSsid = _saved[idx].ssid;
+                Storage.removeWifiNetwork(removedSsid);
+                _saved = Storage.loadSavedWifiNetworks();
+                if (_page > 0 && _page * UI_WP_ITEMS_PER_PAGE >= _saved.size()) _page--;
+                _confirmDeleteIdx = -1;
+                _statusMsg = "Forgot \"" + removedSsid + "\".";
+                return WP_STAY;
+            }
+            _confirmDeleteIdx = row;
+            return WP_STAY;
+        }
+        _confirmDeleteIdx = -1;
         if (px >= UI_WP_PASS_BTN_X) {
             _pendingSsid = _saved[idx].ssid;
             _kbStage = WPK_EDIT_PASS;
@@ -128,6 +148,8 @@ WifiPickerResult WifiPickerController::handleTap(int16_t px, int16_t py) {
         _selectedSsid = _saved[idx].ssid;
         return WP_CONNECT_SSID;
     }
+
+    _confirmDeleteIdx = -1;
 
     const ScannedWifiAp &ap = _scanned[idx];
     if (ap.isSaved) {

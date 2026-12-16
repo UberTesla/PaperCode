@@ -1,5 +1,6 @@
 #include "display_manager.h"
 #include "display_internal.h"
+#include "wifi_picker_controller.h"
 #include "../config/ui_config.h"
 
 namespace {
@@ -60,11 +61,14 @@ void DisplayManager::showWifiPicker(const WifiPickerViewState &view) {
             if (view.tab == WPT_SAVED) {
                 const SavedWifiNetwork &net = view.saved[idx];
                 const bool isFailed = (net.ssid == view.failedSsid);
+                const bool confirmDel = (view.confirmDeleteIdx == static_cast<int>(r));
                 const String line1 = String(idx + 1) + ". " + net.ssid + (isFailed ? " (Failed)" : "");
                 const String line2 = (net.pass.length() > 0 ? "Tap to connect" : "Open network - tap to connect");
                 epd->drawString(clipWifiText(epd, line1, UI_WP_PASS_BTN_X - 52).c_str(), 36, ry + 14);
                 epd->drawString(clipWifiText(epd, line2, UI_WP_PASS_BTN_X - 52).c_str(), 36, ry + 46);
                 displayDrawButton(epd, UI_WP_PASS_BTN_X, ry + 14, UI_WP_PASS_BTN_W, UI_WP_ROW_H - 28, "Edit Pass", false);
+                displayDrawButton(epd, UI_WP_DEL_BTN_X, ry + 14, UI_WP_DEL_BTN_W, UI_WP_ROW_H - 28,
+                                  confirmDel ? "Sure?" : "Del", confirmDel);
             } else {
                 const ScannedWifiAp &ap = view.scanned[idx];
                 const String line1 = ap.ssid + (ap.isSaved ? " (Saved)" : "");

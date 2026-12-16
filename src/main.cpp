@@ -21,6 +21,9 @@
 enum ActiveView { VIEW_BARCODE = 0, VIEW_PORTAL, VIEW_BROWSER, VIEW_EDITOR, VIEW_KEYBOARD, VIEW_WIFI_PICKER };
 enum KeyboardOwner { KB_OWNER_EDITOR = 0, KB_OWNER_WIFI_PICKER };
 
+static void applyPowerSettingsFromStorage();
+static void syncSettingsFromStorage();
+
 static uint32_t lastActivityTime = 0, lastInputActivityTime = 0, lastPowerPollTime = 0;
 static SyncMode syncMode = SYNC_OFF;
 static ActiveView activeView = VIEW_BARCODE;
@@ -279,6 +282,7 @@ static void handleTouchInput() {
         else if (res == BR_ENTER_BLE) enterBleMode();
         else if (res == BR_ENTER_AP) enterWifiApMode();
         else if (res == BR_ENTER_LAN) enterWifiLanMode();
+        else if (res == BR_OPEN_WIFI_PICKER) { WifiPicker.open(""); refreshWifiPicker(); }
         else if (res == BR_REBOOT) rebootToLauncher();
         return;
     }

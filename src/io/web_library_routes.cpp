@@ -195,6 +195,7 @@ void BarcodeWebServer::handleSettingsGet() {
     touchClientActivity();
     PowerStatus ps = Power.readPowerStatus();
     JsonDocument doc;
+    doc["fwVersion"] = APP_VERSION;
     doc["sleepEnabled"] = Storage.loadSleepEnabled();
     doc["autoDimEnabled"] = Storage.loadAutoDimEnabled();
     doc["s3Wake"] = Storage.loadS3WakeEnabled();

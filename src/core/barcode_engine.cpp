@@ -1,4 +1,5 @@
 #include "barcode_engine.h"
+#include "../config/app_config.h"
 #include "../config/code128_table.h"
 #include <qrcode.h>
 #include <vector>
@@ -113,8 +114,13 @@ bool BarcodeEngine::renderQRCode(
 ) {
     if (data.length() == 0 || !drawRect) return false;
 
-    int version = 10;
-    const size_t len = data.length();
+    String payload = data;
+    if (payload.length() > QR_MAX_PAYLOAD_BYTES) {
+        payload = payload.substring(0, QR_MAX_PAYLOAD_BYTES);
+    }
+
+    int version = QR_MAX_VERSION;
+    const size_t len = payload.length();
     if (len < 14) version = 1;
     else if (len < 26) version = 2;
     else if (len < 42) version = 3;
@@ -127,7 +133,7 @@ bool BarcodeEngine::renderQRCode(
 
     QRCode qrcode;
     std::vector<uint8_t> qrcodeData(qrcode_getBufferSize(version));
-    qrcode_initText(&qrcode, qrcodeData.data(), version, ECC_LOW, data.c_str());
+    qrcode_initText(&qrcode, qrcodeData.data(), version, ECC_LOW, payload.c_str());
 
     const int qrSize = qrcode.size;
     const int availableSize = min(boxW, boxH) - 20;

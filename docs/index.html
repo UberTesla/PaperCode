@@ -136,7 +136,13 @@ input[type=range]{width:100%;accent-color:var(--accent);min-block-size:40px}
         <button type="button" class="btn-accent conn-main" id="connectBtn">Connect BLE</button>
         <button type="button" class="btn-sm" id="scanAllBtn">Scan All BLE</button>
         <button type="button" class="btn-sm" id="connectUsbBtn">Connect USB</button>
+        <button type="button" class="btn-sm" id="offlineDraftBtn">Offline Draft</button>
       </div>
+    </div>
+    <div id="draftSyncBar" class="action-group" style="margin-top:8px;" hidden>
+      <span class="hint" style="margin:0;">Local draft saved.</span>
+      <button type="button" class="btn-sm btn-primary" id="pushDraftBtn">Push Draft (Merge)</button>
+      <button type="button" class="btn-sm btn-danger" id="discardDraftBtn">Discard Draft</button>
     </div>
     <div id="connLog" class="hint" style="margin:8px 0 0;color:var(--accent);" hidden></div>
   </div>
@@ -277,6 +283,7 @@ input[type=range]{width:100%;accent-color:var(--accent);min-block-size:40px}
   <div class="info-box" id="portalBox" hidden>
     <div id="portalStatusTxt" style="margin-bottom:8px;"></div>
     <div class="action-group" style="margin-bottom:8px;">
+      <button type="button" class="btn-sm" id="checkPortalBtn">Check Portal</button>
       <button type="button" class="btn-sm btn-accent" id="autoAcceptPortalBtn">Auto-Accept Portal</button>
     </div>
     <div class="field"><label for="portalUrlIn">Portal URL</label><input type="text" id="portalUrlIn"></div>
@@ -285,6 +292,8 @@ input[type=range]{width:100%;accent-color:var(--accent);min-block-size:40px}
   </div>
   <div class="section-title" style="margin-bottom:6px;">Saved Networks</div>
   <div id="savedWifiList" style="margin-bottom:10px;"></div>
+  <div style="margin-bottom:10px;"><button type="button" class="btn-sm" id="scanWifiBtn">Scan Nearby Networks</button></div>
+  <div id="wifiScanList" class="scan-list"></div>
   <form id="wifiForm">
     <div class="field"><label for="wifiSsid">Network SSID *</label><input type="text" id="wifiSsid" required autocorrect="off" autocapitalize="none" spellcheck="false"></div>
     <div class="field"><label for="wifiPass">Password</label><div class="pass-row"><input type="password" id="wifiPass"><button type="button" id="togglePassBtn">Show</button></div></div>
@@ -294,9 +303,10 @@ input[type=range]{width:100%;accent-color:var(--accent);min-block-size:40px}
 
 <script>
 const NUS_SVC='6e400001-b5a3-f393-e0a9-e50e24dcca9e',NUS_RX='6e400002-b5a3-f393-e0a9-e50e24dcca9e',NUS_TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+const DRAFT_KEY='papercode_offline_draft_v1',MAX_SERIAL_IMPORT_BYTES=24000;
 let transport='none',device=null,rxChar=null,txChar=null,usbPort=null,usbWriter=null,usbReader=null;
 let rxBuffer='',pendingResolve=null,cmdChain=Promise.resolve(),deferredPrompt=null;
-let state={items:[],library:[],playlists:[],queue:[],activeIndex:0,activePlaylistId:'',sleepEnabled:true,autoDimEnabled:true,s3Wake:false,frontlight:0,lightSlot:0,lightPresets:[25,55,90],deviceName:'PaperCode',mac:'',battery:'',storage:'Flash',charging:false};
+let state={items:[],library:[],playlists:[],queue:[],activeIndex:0,activePlaylistId:'',sleepEnabled:true,autoDimEnabled:true,s3Wake:false,frontlight:0,lightSlot:0,lightPresets:[25,55,90],deviceName:'PaperCode',mac:'',battery:'',storage:'Flash',charging:false,fwVersion:''};
 let editLibId='',editPlId='',editPlItemIds=[],videoStream=null,zxingReader=null;
 const itemDlg=document.getElementById('itemDialog'),plDlg=document.getElementById('playlistDialog'),settingsDlg=document.getElementById('settingsDialog'),wifiDlg=document.getElementById('wifiDialog'),transferDlg=document.getElementById('transferDialog');
 
@@ -312,20 +322,90 @@ let toastTimer=null;
 function showToast(msg){const el=document.getElementById('toast');el.textContent=msg;el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{el.hidden=true;},2400);}
 function logConn(msg){const el=document.getElementById('connLog');el.hidden=!msg;el.textContent=msg||'';}
 function esc(t){return t?String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'):''}
+function loadDraftData(){
+  try{const raw=localStorage.getItem(DRAFT_KEY);if(raw){const d=JSON.parse(raw);if(d&&Array.isArray(d.library))return d;}}catch(e){}
+  return null;
+}
+function saveDraftData(){
+  const payload={version:2,library:state.library||[],playlists:state.playlists||[],queue:state.queue||[],activePlaylistId:state.activePlaylistId||'',activeIndex:state.activeIndex||0};
+  try{localStorage.setItem(DRAFT_KEY,JSON.stringify(payload));}catch(e){}
+  updateDraftSyncBar();
+}
+function updateDraftSyncBar(){
+  const d=loadDraftData(),hasItems=!!(d&&((d.library&&d.library.length)||(d.playlists&&d.playlists.length)));
+  document.getElementById('draftSyncBar').hidden=!(hasItems&&(transport==='ble'||transport==='usb'));
+}
 function setConnectedUi(ok,meta=''){
-  for(const id of ['openAddBtn','scanCardBtn','clearQueueBtn','exportBtn','importBtn','libAddBtn','libScanBtn','libTransferBtn','newPlBtn','saveExitBtn','rebootBtn','openWifiBtn','openSettingsBtn']){
+  const isHw=(ok&&(transport==='ble'||transport==='usb'));
+  for(const id of ['openAddBtn','scanCardBtn','clearQueueBtn','exportBtn','importBtn','libAddBtn','libScanBtn','libTransferBtn','newPlBtn']){
     document.getElementById(id).disabled=!ok;
   }
-  document.getElementById('connectBtn').textContent=(ok&&transport==='ble')?'Disconnect':'Connect BLE';
-  document.getElementById('connectUsbBtn').textContent=(ok&&transport==='usb')?'Disconnect USB':'Connect USB';
+  for(const id of ['saveExitBtn','rebootBtn','openWifiBtn','openSettingsBtn']){
+    document.getElementById(id).disabled=!isHw;
+  }
+  document.getElementById('connectBtn').textContent=(transport==='ble'&&ok)?'Disconnect':'Connect BLE';
+  document.getElementById('connectUsbBtn').textContent=(transport==='usb'&&ok)?'Disconnect USB':'Connect USB';
   document.getElementById('connectUsbBtn').hidden=(ok&&transport==='ble')||!('serial' in navigator);
-  document.getElementById('scanAllBtn').hidden=ok;
+  document.getElementById('offlineDraftBtn').textContent=(transport==='draft'&&ok)?'Exit Draft':'Offline Draft';
+  document.getElementById('scanAllBtn').hidden=isHw;
   document.getElementById('connCard').classList.toggle('connected',ok);
   const pill=document.getElementById('bleStatus');
   pill.classList.toggle('connected',ok);
   pill.textContent=ok?(meta||(transport.toUpperCase()+' Connected')):'Disconnected';
-  document.getElementById('connTitle').textContent=ok?(state.deviceName||'PaperCode'):'Connect PaperCode';
-  document.getElementById('connSub').textContent=ok&&state.mac?(transport.toUpperCase()+' | '+state.mac):'Double-click S3 on device for BLE, or plug in USB-C.';
+  document.getElementById('connTitle').textContent=ok?(transport==='draft'?'Offline Draft Mode':(state.deviceName||'PaperCode')):'Connect PaperCode';
+  document.getElementById('connSub').textContent=ok?(transport==='draft'?'Editing locally in browser storage — connect BLE/USB to sync.':(state.mac?(transport.toUpperCase()+' | '+state.mac):'')):'Double-click S3 on device for BLE, or plug in USB-C.';
+  updateDraftSyncBar();
+}
+
+function runDraftCmd(obj){
+  const cmd=obj.cmd,lib=state.library||(state.library=[]),pls=state.playlists||(state.playlists=[]);
+  let q=state.queue||(state.queue=[]);
+  const nextId=p=>p+Date.now()+'_'+Math.floor(Math.random()*1000);
+  const findLib=id=>lib.findIndex(x=>x.id===id);
+  if(cmd==='state'){
+    return {cmd:'state',version:2,library:lib,playlists:pls,queue:q,activePlaylistId:state.activePlaylistId||'',activeIndex:state.activeIndex||0,storage:'Draft',deviceName:'Offline Draft',mac:'',battery:'Local',charging:false};
+  }
+  if(cmd==='lib_upsert'){
+    const id=obj.id||nextId('b'),idx=findLib(id),prev=idx>=0?lib[idx]:null;
+    const item={id,title:obj.title||'Barcode',code:obj.code||'',type:obj.type||'auto',notes:obj.notes||'',count:prev?Number(prev.count||0):0,inLibrary:true};
+    if(!item.code)return {cmd,success:false,error:'Empty code'};
+    if(idx>=0)lib[idx]=item;else lib.push(item);
+    if(obj.addToQueue){q.push(id);state.activePlaylistId='';}
+  }else if(cmd==='lib_delete'){
+    const idx=findLib(obj.id);
+    if(idx>=0){q=state.queue=q.filter(x=>x!==obj.id);const used=pls.some(p=>(p.itemIds||[]).includes(obj.id));if(used)lib[idx].inLibrary=false;else lib.splice(idx,1);}
+  }else if(cmd==='queue_add'){if(findLib(obj.id)>=0){q.push(obj.id);state.activePlaylistId='';}}
+  else if(cmd==='queue_clear'){state.queue=[];state.activeIndex=0;state.activePlaylistId='';}
+  else if(cmd==='delete'){q.splice(Number(obj.index),1);state.activePlaylistId='';state.activeIndex=Math.min(state.activeIndex||0,Math.max(0,q.length-1));}
+  else if(cmd==='reorder'){const f=Number(obj.from),t=Number(obj.to);if(f>=0&&t>=0&&f<q.length&&t<q.length){const [m]=q.splice(f,1);q.splice(t,0,m);state.activePlaylistId='';}}
+  else if(cmd==='select'){state.activeIndex=Number(obj.index||0);}
+  else if(cmd==='item_count'){const idx=findLib(obj.id);if(idx>=0)lib[idx].count=Math.max(0,Number(obj.count||0));}
+  else if(cmd==='pl_upsert'){
+    if(!obj.name)return {cmd,success:false};
+    const id=obj.id||nextId('p'),pl={id,name:obj.name,itemIds:[...(obj.itemIds||[])]};
+    const idx=pls.findIndex(p=>p.id===id);if(idx>=0)pls[idx]=pl;else pls.push(pl);
+  }else if(cmd==='pl_delete'){const idx=pls.findIndex(p=>p.id===obj.id);if(idx>=0)pls.splice(idx,1);if(state.activePlaylistId===obj.id)state.activePlaylistId='';}
+  else if(cmd==='pl_load'){
+    const pl=pls.find(p=>p.id===obj.id);
+    if(pl){if(!obj.append){state.queue=[...(pl.itemIds||[])];state.activeIndex=0;state.activePlaylistId=pl.id;}else{state.queue.push(...(pl.itemIds||[]));state.activePlaylistId='';}}
+  }else if(cmd==='import'){
+    const d=obj.data,srcLib=Array.isArray(d)?d:(d&&Array.isArray(d.library)?d.library:null);
+    if(!srcLib)return {cmd,success:false,error:'Invalid JSON'};
+    if(!obj.merge){state.library=[];state.playlists=[];state.queue=[];state.activeIndex=0;state.activePlaylistId='';}
+    const idMap={};
+    for(const raw of srcLib){
+      if(!raw||!raw.code)continue;
+      let existing=obj.merge?state.library.find(x=>x.code===raw.code&&x.type===(raw.type||'auto')):null;
+      if(existing){idMap[raw.id||existing.id]=existing.id;existing.inLibrary=existing.inLibrary||raw.inLibrary!==false;}
+      else{const nid=(!raw.id||findLib(raw.id)>=0)?nextId('b'):raw.id;idMap[raw.id||nid]=nid;state.library.push({id:nid,title:raw.title||'Barcode',code:raw.code,type:raw.type||'auto',notes:raw.notes||'',count:Number(raw.count||0),inLibrary:raw.inLibrary!==false});if(Array.isArray(d))state.queue.push(nid);}
+    }
+    if(!Array.isArray(d)&&Array.isArray(d.playlists)){
+      for(const p of d.playlists){if(!p||!p.name)continue;const mapped=(p.itemIds||[]).map(x=>idMap[x]||x);const pid=(!p.id||pls.some(x=>x.id===p.id))?nextId('p'):p.id;state.playlists.push({id:pid,name:p.name,itemIds:mapped});}
+    }
+    if(!Array.isArray(d)&&Array.isArray(d.queue)){for(const x of d.queue){const m=idMap[x]||x;if(!obj.merge||!state.queue.includes(m))state.queue.push(m);}}
+  }
+  saveDraftData();
+  return {cmd,success:true};
 }
 
 function handleResponseLine(line){
@@ -349,6 +429,7 @@ async function writeBleBytes(bytes){
 }
 function sendCmd(obj){
   const run=async()=>{
+    if(transport==='draft')return runDraftCmd(obj);
     if(transport==='none')throw new Error('Not connected');
     const json=JSON.stringify(obj);
     const waitResp=new Promise((resolve,reject)=>{
@@ -485,6 +566,31 @@ async function connectUsb(){
 document.getElementById('connectBtn').addEventListener('click',()=>connectBle(false));
 document.getElementById('scanAllBtn').addEventListener('click',()=>connectBle(true));
 document.getElementById('connectUsbBtn').addEventListener('click',connectUsb);
+document.getElementById('offlineDraftBtn').addEventListener('click',async()=>{
+  if(transport==='draft'){transport='none';state.items=[];state.library=[];state.playlists=[];state.queue=[];setConnectedUi(false);renderQueue();renderLibrary();renderPlaylists();return;}
+  if(transport==='ble'&&device&&device.gatt.connected)device.gatt.disconnect();
+  if(transport==='usb')await disconnectUsb();
+  const saved=loadDraftData();
+  state=Object.assign(state,saved||{library:[],playlists:[],queue:[],activeIndex:0,activePlaylistId:''});
+  transport='draft';
+  await loadState();
+  showToast('Offline Draft Mode active');
+});
+document.getElementById('pushDraftBtn').addEventListener('click',async()=>{
+  const draft=loadDraftData();if(!draft)return;
+  const cmdPayload={cmd:'import',merge:true,importSettings:false,data:draft};
+  if(new TextEncoder().encode(JSON.stringify(cmdPayload)).length>MAX_SERIAL_IMPORT_BYTES){
+    alert('Draft exceeds the 24 KB BLE/USB limit. Export JSON in Offline Draft Mode and import via Wi-Fi or SD card.');
+    return;
+  }
+  await sendCmd(cmdPayload);
+  await loadState();
+  showToast('Merged local draft onto device');
+});
+document.getElementById('discardDraftBtn').addEventListener('click',()=>{
+  if(confirm('Discard saved browser draft?')){localStorage.removeItem(DRAFT_KEY);updateDraftSyncBar();showToast('Draft discarded');}
+});
+updateDraftSyncBar();
 
 document.querySelectorAll('.tab-btn').forEach(btn=>btn.addEventListener('click',()=>{
   document.querySelectorAll('.tab-btn').forEach(b=>{const on=b===btn;b.classList.toggle('active',on);b.setAttribute('aria-selected',on?'true':'false');});
@@ -572,7 +678,8 @@ async function setLightPct(pct,save){const p=Math.min(100,Math.max(0,Math.round(
 async function savePresetsFromUi(){renderSettingsLight(await sendCmd({cmd:'settings_set',lightPresets:[Number(document.getElementById('preset1Sel').value),Number(document.getElementById('preset2Sel').value),Number(document.getElementById('preset3Sel').value)]}));}
 document.getElementById('openSettingsBtn').addEventListener('click',async()=>{
   settingsDlg.showModal();const st=await sendCmd({cmd:'settings_get'});
-  document.getElementById('deviceInfoBox').innerHTML=`<strong>Device:</strong> ${esc(st.deviceName)}<br><strong>MAC:</strong> ${esc(st.mac)}<br><strong>Power:</strong> ${esc(st.battery)}`;
+  const fw=st.fwVersion?`<br><strong>Firmware:</strong> v${esc(st.fwVersion)}`:'';
+  document.getElementById('deviceInfoBox').innerHTML=`<strong>Device:</strong> ${esc(st.deviceName)}<br><strong>MAC:</strong> ${esc(st.mac)}<br><strong>Power:</strong> ${esc(st.battery)}${fw}`;
   document.getElementById('sleepEnToggle').checked=!!st.sleepEnabled;document.getElementById('autoDimToggle').checked=st.autoDimEnabled!==false;document.getElementById('s3WakeToggle').checked=!!st.s3Wake;renderSettingsLight(st);
 });
 document.getElementById('closeSettingsBtn').addEventListener('click',()=>settingsDlg.close());
@@ -594,11 +701,21 @@ async function refreshWifiDialog(){
   document.getElementById('wifiStatusText').textContent=(nets.length?`${nets.length} saved Wi-Fi network(s) (mDNS: http://${st.mdns})`:`No saved Wi-Fi (AP: ${st.apSsid})`)+` | Wi-Fi MAC: ${st.mac}`;
   document.getElementById('savedWifiList').innerHTML=nets.length?nets.map((n,i)=>`<div class="pl-row"><span>${esc(n.ssid)}${i===0?' <span class="badge">Primary</span>':''}</span><button type="button" class="btn-sm btn-danger" aria-label="Remove ${esc(n.ssid)}" data-wrem="${esc(n.ssid)}">✕</button></div>`).join(''):'<div class="hint">No saved networks yet.</div>';
   if(st.savedSsid&&!document.getElementById('wifiSsid').value)document.getElementById('wifiSsid').value=st.savedSsid;
-  document.getElementById('portalBox').hidden=!st.portalDetected;
-  if(st.portalDetected){document.getElementById('portalStatusTxt').textContent=st.portalSummary||'Captive portal detected';document.getElementById('portalUrlIn').value=st.portalUrl||'';}
+  document.getElementById('portalBox').hidden=!st.portalDetected&&!st.checked;
+  if(st.portalDetected||st.checked){document.getElementById('portalStatusTxt').textContent=st.portalSummary||'Checked';document.getElementById('portalUrlIn').value=st.portalUrl||'';}
 }
-document.getElementById('openWifiBtn').addEventListener('click',async()=>{wifiDlg.showModal();await refreshWifiDialog();});
+document.getElementById('openWifiBtn').addEventListener('click',async()=>{document.getElementById('wifiScanList').innerHTML='';wifiDlg.showModal();await refreshWifiDialog();});
+document.getElementById('scanWifiBtn').addEventListener('click',async()=>{
+  const el=document.getElementById('wifiScanList');el.innerHTML='<span class="hint">Scanning nearby Wi-Fi...</span>';
+  try{
+    const res=await sendCmd({cmd:'wifi_scan'});
+    const nets=res.networks||[];
+    el.innerHTML=nets.length?nets.map(n=>`<button type="button" class="chip" data-wssid="${esc(n.ssid)}">${esc(n.ssid)} (${n.rssi}dBm)</button>`).join(''):'<span class="hint">No networks found.</span>';
+  }catch(e){el.innerHTML='<span class="hint">Wi-Fi scan failed.</span>';}
+});
+document.getElementById('wifiScanList').addEventListener('click',e=>{const b=e.target.closest('button[data-wssid]');if(b){document.getElementById('wifiSsid').value=b.dataset.wssid;document.getElementById('wifiPass').focus();}});
 document.getElementById('savedWifiList').addEventListener('click',async e=>{const b=e.target.closest('button[data-wrem]');if(!b)return;await sendCmd({cmd:'wifi_set',removeSsid:b.dataset.wrem});await refreshWifiDialog();showToast('Removed Wi-Fi network');});
+document.getElementById('checkPortalBtn').addEventListener('click',async()=>{const r=await sendCmd({cmd:'wifi_portal_check'});document.getElementById('portalBox').hidden=false;document.getElementById('portalStatusTxt').textContent=r.summary||r.message||'Checked';if(r.formAction||r.portalUrl)document.getElementById('portalUrlIn').value=r.formAction||r.portalUrl;if(r.formFields)document.getElementById('portalBodyIn').value=r.formFields;});
 document.getElementById('autoAcceptPortalBtn').addEventListener('click',async()=>{const r=await sendCmd({cmd:'wifi_portal_accept'});document.getElementById('portalStatusTxt').textContent=r.message||'Done';});
 document.getElementById('customSubmitPortalBtn').addEventListener('click',async()=>{const r=await sendCmd({cmd:'wifi_portal_submit',url:document.getElementById('portalUrlIn').value.trim(),method:'POST',body:document.getElementById('portalBodyIn').value.trim()});document.getElementById('portalStatusTxt').textContent=r.message||'Done';});
 document.getElementById('cancelWifiBtn').addEventListener('click',()=>wifiDlg.close());
@@ -631,7 +748,12 @@ document.getElementById('importFile').addEventListener('change',ev=>{
       const parsed=JSON.parse(e.target.result);
       const merge=document.getElementById('importModeSel').value==='merge';
       const importSettings=document.getElementById('impSettingsToggle').checked;
-      await sendCmd({cmd:'import',merge,importSettings,data:parsed});
+      const cmdPayload={cmd:'import',merge,importSettings,data:parsed};
+      if(transport!=='draft'&&new TextEncoder().encode(JSON.stringify(cmdPayload)).length>MAX_SERIAL_IMPORT_BYTES){
+        alert('Backup exceeds the 24 KB BLE/USB command limit. Import via Wi-Fi Web UI or copy papercode_backup.json to the SD card.');
+        return;
+      }
+      await sendCmd(cmdPayload);
       transferDlg.close();await loadState();showToast('Import complete');
     }catch(err){alert('Import failed: '+(err&&err.message?err.message:'Invalid JSON'));}
   };
@@ -640,35 +762,57 @@ document.getElementById('importFile').addEventListener('change',ev=>{
 
 async function loadZxing(){
   if(window.ZXingBrowser)return window.ZXingBrowser;
-  await new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://unpkg.com/@zxing/browser@0.1.5/umd/zxing-browser.min.js';s.onload=res;s.onerror=rej;document.head.appendChild(s);});
+  const loadSrc=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});
+  try{await loadSrc('./zxing-browser.min.js');}
+  catch(e){await loadSrc('https://unpkg.com/@zxing/browser@0.1.5/umd/zxing-browser.min.js');}
   return window.ZXingBrowser;
 }
-function fillScanned(val){document.getElementById('itemCode').value=val;if(!document.getElementById('itemTitle').value)document.getElementById('itemTitle').value='Scanned Card';stopCamera();}
+function mapScannedFormat(fmt){
+  if(typeof fmt==='number'&&window.ZXingBrowser&&window.ZXingBrowser.BarcodeFormat)fmt=window.ZXingBrowser.BarcodeFormat[fmt]||'';
+  const f=String(fmt||'').toLowerCase();
+  if(f.includes('qr')||f.includes('aztec')||f.includes('data_matrix')||f.includes('datamatrix')||f.includes('pdf'))return 'qr';
+  if(f.includes('code_128')||f.includes('code128')||f.includes('ean')||f.includes('upc')||f.includes('code_39')||f.includes('code39')||f.includes('codabar')||f.includes('itf'))return 'code128';
+  return 'auto';
+}
+function fillScanned(val,fmt){
+  document.getElementById('itemCode').value=val;
+  if(fmt!==undefined&&fmt!==null)document.getElementById('itemType').value=mapScannedFormat(fmt);
+  if(!document.getElementById('itemTitle').value)document.getElementById('itemTitle').value='Scanned Card';
+  stopCamera();
+}
 async function startCameraScan(appendQ){
   openAddModal(appendQ);const video=document.getElementById('scanner-video'),prompt=document.getElementById('cameraPrompt');prompt.hidden=false;
+  prompt.textContent='Point camera at barcode, or snap a photo below:';
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    prompt.textContent='Camera access unavailable here. Use "Snap / Upload Photo" below.';
+    return;
+  }
   if('BarcodeDetector' in window){
     try{
       videoStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
       video.srcObject=videoStream;video.style.display='block';await video.play();
       const det=new BarcodeDetector();
-      const t=setInterval(async()=>{if(!videoStream){clearInterval(t);return;}try{const h=await det.detect(video);if(h.length){fillScanned(h[0].rawValue);clearInterval(t);}}catch(e){}},300);
+      const t=setInterval(async()=>{if(!videoStream){clearInterval(t);return;}try{const h=await det.detect(video);if(h.length){fillScanned(h[0].rawValue,h[0].format);clearInterval(t);}}catch(e){}},300);
       return;
-    }catch(e){}
+    }catch(e){prompt.textContent='Camera error: '+(e&&e.message?e.message:'blocked')+'. Trying fallback or use photo below.';}
   }
   try{
     const zx=await loadZxing();zxingReader=new zx.BrowserMultiFormatReader();
     video.style.display='block';
-    const ctrl=await zxingReader.decodeFromVideoDevice(undefined,video,res=>{if(res){fillScanned(res.getText());ctrl.stop();}});
+    const ctrl=await zxingReader.decodeFromVideoDevice(undefined,video,res=>{if(res){fillScanned(res.getText(),res.getBarcodeFormat&&res.getBarcodeFormat());ctrl.stop();}});
     videoStream={getTracks:()=>[{stop:()=>ctrl.stop()}]};
-  }catch(e){}
+  }catch(e){
+    prompt.textContent='Live camera unavailable ('+(e&&e.message?e.message:'permission or offline decoder error')+'). Use "Snap / Upload Photo" below.';
+  }
 }
 document.getElementById('snapPhotoBtn').addEventListener('click',()=>document.getElementById('photoFile').click());
 document.getElementById('photoFile').addEventListener('change',async ev=>{
-  const f=ev.target.files[0];if(!f)return;
+  const f=ev.target.files[0];ev.target.value='';if(!f)return;
   if('BarcodeDetector' in window){
-    try{const h=await new BarcodeDetector().detect(await createImageBitmap(f));if(h.length){fillScanned(h[0].rawValue);return;}}catch(e){}
+    try{const h=await new BarcodeDetector().detect(await createImageBitmap(f));if(h.length){fillScanned(h[0].rawValue,h[0].format);return;}}catch(e){}
   }
-  try{const zx=await loadZxing(),url=URL.createObjectURL(f),res=await new zx.BrowserMultiFormatReader().decodeFromImageUrl(url);URL.revokeObjectURL(url);if(res){fillScanned(res.getText());return;}}catch(e){}
+  try{const zx=await loadZxing(),url=URL.createObjectURL(f),res=await new zx.BrowserMultiFormatReader().decodeFromImageUrl(url);URL.revokeObjectURL(url);if(res){fillScanned(res.getText(),res.getBarcodeFormat&&res.getBarcodeFormat());return;}}
+  catch(e){alert('Photo decode failed: '+(e&&e.message?e.message:'no barcode found'));return;}
   alert('No barcode detected in photo.');
 });
 document.getElementById('scanCardBtn').addEventListener('click',()=>startCameraScan(true));

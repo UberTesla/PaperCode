@@ -24,6 +24,6 @@ void DisplayManager::showEmptyQueue(const StatusBarContext &status) {
         drawCenteredText(status.mgmtLine2, UI_QR_Y + 140, UI_TITLE_MIN_X, UI_TITLE_MAX_X, false, BBEP_BLACK);
     }
 
-    drawNavigationBar();
+    drawNavigationBar(false);
     updateScreen();
 }

@@ -39,6 +39,7 @@ struct WifiPickerViewState {
     String failedSsid;
     String statusMsg;
     size_t page;
+    int confirmDeleteIdx;
     std::vector<SavedWifiNetwork> saved;
     std::vector<ScannedWifiAp> scanned;
 };
@@ -67,6 +68,7 @@ private:
     String _pendingSsid;
     String _selectedSsid;
     size_t _page;
+    int _confirmDeleteIdx;
     std::vector<SavedWifiNetwork> _saved;
     std::vector<ScannedWifiAp> _scanned;
 

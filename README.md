@@ -27,6 +27,7 @@ PaperCode/
 │   │   ├── queue_library_ops.cpp# Master Library (soft-delete) and Playlist operations
 │   │   └── queue_serializer.cpp # Backward-compatible v1/v2 JSON serialization
 │   ├── storage/
+│   │   ├── settings_file.h/.cpp # Settings & backup JSON serializer (SD/LittleFS)
 │   │   └── storage_adapter.h/.cpp# MicroSD (SPI) -> LittleFS fallback & NVS prefs
 │   ├── io/
 │   │   ├── ble_commands.cpp     # Shared BLE/USB JSON & text command parser
@@ -43,9 +44,11 @@ PaperCode/
 │   │   ├── display_manager.h/.cpp# FastEPD core renderer, bold subtitles, counter widget, 4-btn footer
 │   │   ├── display_portals.cpp  # Wi-Fi LAN, Offline AP, and BLE Sync portal screens with MAC
 │   │   ├── display_status.cpp   # Status bar (top-center Light, Moon, Zz Sleep Now, Charge)
+│   │   ├── display_wifi_picker.cpp# On-device Wi-Fi saved/scan/add picker screen
 │   │   ├── editor_controller.h/.cpp # On-device Barcode & Playlist editing state machine
 │   │   ├── keyboard_controller.h/.cpp # QWERTY/symbol touch keyboard controller
-│   │   ├── power_manager.h/.cpp # Frontlight PWM (5% presets), BQ25896/BQ27220, deep & light sleep
+│   │   ├── power_frontlight.cpp # Frontlight PWM presets, auto-dim & level-preserving wake
+│   │   ├── power_manager.h/.cpp # BQ25896/BQ27220 telemetry, deep & light sleep, M5Boot
 │   │   ├── status_context.h/.cpp# Builds status bar + empty-queue management QR context
 │   │   ├── touch_manager.h/.cpp # GT911 edge-triggered landscape touch + top-bar & counter zones
 │   │   ├── usb_serial_bridge.h/.cpp # USB CDC Serial (`PC:{...}`) companion protocol
@@ -54,6 +57,7 @@ PaperCode/
 │   │   ├── web_server.h/.cpp    # Web server lifecycle, static UI, & SoftAP captive portal
 │   │   ├── web_wifi_routes.cpp  # Wi-Fi STA + mDNS, SoftAP, /api/wifi/* & captive portal routes
 │   │   ├── web_ui.h             # Mobile-friendly manager, AP reconnect banner, portal tools, scanner
+│   │   ├── wifi_picker_controller.h/.cpp# On-device Wi-Fi picker & scan/connect FSM
 │   │   └── wifi_portal_probe.h/.cpp # Raw WiFiClient captive-portal detector & auto-accept helper
 │   └── main.cpp                 # Event loop: S3 button, touch, USB, least-lag sync, sleep
 ├── barcodes.json                # Sample barcode queue (copy to SD root if desired)
@@ -68,8 +72,8 @@ PaperCode/
   - **S3 Wake (optional in Settings)**: Uses ESP32-S3 Light Sleep (`GPIO 38` interrupt) to wake & advance to the next barcode on S3 press; when disabled, uses ultra-low-power Deep Sleep (`BOOT` `GPIO 0` wakes).
 - **Touchscreen (`GT911`)**:
   - **Left/Right halves or `< Prev` / `Next >`**: Navigate active queue (or exit portal; empty queue keeps radio active and shows management QR)
-  - **`Library` footer button**: Open on-device `Queue` | `Library` | `Playlists` | `Settings` browser, including full on-device `+ New` / `Edit` touch keyboard & playlist editor
-  - **Top-center Sun bar (`Light`)**: Cycle through `Off → Low → Med → High → Off` (3 configurable 5%-step presets)
+  - **`Library` footer button**: Open on-device `Queue` | `Library` | `Playlists` | `Settings` browser, including full on-device `+ New` / `Edit` touch keyboard, playlist editor, backup export/import (Merge or Replace), and Wi-Fi network picker
+  - **Top-center Sun bar (`Light`)**: Cycle through `Off → Low → Med → High → Off` (3 configurable 5%-step presets; optional Auto-Dim steps down to 5% after 30s and off after 60s, waking cleanly without changing level)
   - **Moon icon**: Toggle 3-minute auto-sleep (slashed moon = disabled)
   - **`Zz` icon**: **Sleep Now** immediately (shows `SLEEPING` badge and sleeps)
   - **Bottom-right Counter (`-` | `# N +`)**: Increment/decrement per-barcode persistent counter
@@ -79,7 +83,7 @@ PaperCode/
 1. **Bluetooth (BLE) Sync**: Instant startup (`PaperCode-XXXX`), works with the offline-capable PWA at `docs/index.html` (Android/Desktop Chrome/Edge, or Bluefy on iOS).
 2. **USB CDC Mode**: Plug USB-C into a computer and click **Connect USB** in `docs/index.html` (or send `PC:{"cmd":"state"}` at 115200 baud).
 3. **Offline SoftAP (`PaperCode-XXXX` / `192.168.4.1`)**: Direct hotspot with an on-page Wi-Fi reconnect banner.
-4. **Wi-Fi LAN (`http://papercode.local` + IP QR)**: Includes captive-portal detection and auto-accept/custom form submit tools for guest Wi-Fi networks.
+4. **Wi-Fi LAN (`http://papercode.local` + IP QR)**: Includes captive-portal detection, auto-accept/custom form submit tools, an AP+STA captive portal bridge when guest portals need manual action, and an on-device Wi-Fi Picker if saved LAN connections fail.
 
 ## Build & Flash via USB (Development)
 ```powershell

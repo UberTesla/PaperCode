@@ -5,10 +5,11 @@
 
 namespace {
 
-const char *KB_DISP_ROWS[3][3] = {
+const char *KB_DISP_ROWS[4][3] = {
     {"QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"},
     {"qwertyuiop", "asdfghjkl", "zxcvbnm"},
-    {"1234567890", "-/:._@#?=", "&+()*!%"}
+    {"1234567890", "-/:._@#?=", "&+()*!%"},
+    {"1234567890", "$^;,~'\"`\\", "[]{}|<>"}
 };
 
 void drawKeyBox(FASTEPD *epd, int32_t x, int32_t y, int32_t w, int32_t h, const String &txt, bool inverted) {
@@ -61,7 +62,8 @@ void DisplayManager::showKeyboard(const KeyboardViewState &view) {
     }
 
     const int32_t r3y = UI_KB_GRID_Y + 3 * rowStep;
-    drawKeyBox(epd, 12, r3y, 158, UI_KB_ROW_H, (view.page == KB_NUM) ? "ABC" : "123", false);
+    const char *symBtnLbl = (view.page == KB_NUM) ? "#$^" : ((view.page == KB_SYM2) ? "ABC" : "123");
+    drawKeyBox(epd, 12, r3y, 158, UI_KB_ROW_H, symBtnLbl, false);
     drawKeyBox(epd, 178, r3y, 162, UI_KB_ROW_H, (view.page == KB_UPPER) ? "abc" : "ABC", false);
     drawKeyBox(epd, 348, r3y, 344, UI_KB_ROW_H, "Space", false);
     drawKeyBox(epd, 700, r3y, 248, UI_KB_ROW_H, "Clear", false);

@@ -21,6 +21,7 @@ enum BrowserResult {
     BR_ENTER_BLE,
     BR_ENTER_AP,
     BR_ENTER_LAN,
+    BR_OPEN_WIFI_PICKER,
     BR_REBOOT,
     BR_SETTINGS_RESTORED
 };
@@ -30,7 +31,7 @@ struct BrowserViewState {
     size_t page;
     int confirmDeleteIdx;
     bool confirmResetCounters;
-    bool confirmImportBackup;
+    uint8_t confirmImportMode;
     bool hasBackupFile;
     bool storageMounted;
     bool sleepEnabled;
@@ -57,7 +58,7 @@ private:
     size_t _page;
     int _confirmDeleteIdx;
     bool _confirmResetCounters;
-    bool _confirmImportBackup;
+    uint8_t _confirmImportMode;
     String _targetId;
     String _statusNotice;
 

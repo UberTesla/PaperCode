@@ -5,10 +5,11 @@ KeyboardController Keyboard;
 
 namespace {
 
-const char *KB_ROWS[3][3] = {
+const char *KB_ROWS[4][3] = {
     {"QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"},
     {"qwertyuiop", "asdfghjkl", "zxcvbnm"},
-    {"1234567890", "-/:._@#?=", "&+()*!%"}
+    {"1234567890", "-/:._@#?=", "&+()*!%"},
+    {"1234567890", "$^;,~'\"`\\", "[]{}|<>"}
 };
 
 }  // namespace
@@ -62,7 +63,9 @@ KeyboardResult KeyboardController::handleTap(int16_t px, int16_t py) {
     const int32_t r3y = UI_KB_GRID_Y + 3 * rowStep;
     if (py >= r3y && py <= r3y + UI_KB_ROW_H) {
         if (px < 175) {
-            _page = (_page == KB_NUM) ? KB_UPPER : KB_NUM;
+            if (_page == KB_NUM) _page = KB_SYM2;
+            else if (_page == KB_SYM2) _page = KB_UPPER;
+            else _page = KB_NUM;
         } else if (px < 345) {
             _page = (_page == KB_UPPER) ? KB_LOWER : KB_UPPER;
         } else if (px < 700) {

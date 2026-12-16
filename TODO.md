@@ -2,10 +2,11 @@
 
 ## Open
 
-- [ ] Allow barcode scanning
 - [ ] brainstorm: Utilize lora
 
 ## Completed
+
+- [x] Allow barcode scanning (HTTPS PWA with precached offline ZXing + HTTP photo fallback & format detection)
 
 - [x] add, modify, and remove codes and playlists directly from device.
 - [x] delete from library but preserve in playlist

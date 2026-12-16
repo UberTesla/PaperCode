@@ -1,0 +1,45 @@
+name: Build PaperCode Firmware
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Cache PlatformIO packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio/platforms
+            ~/.platformio/packages
+          key: ${{ runner.os }}-pio-${{ hashFiles('platformio.ini', 'boards/T5-ePaper-S3-Pro.json') }}
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Run native core unit tests
+        run: pio test -e native
+
+      - name: Build T5-ePaper-S3-Pro firmware
+        run: pio run -e T5-ePaper-S3-Pro
+
+      - name: Verify firmware.bin exists and fits 1.5 MB M5Launcher app0 limit
+        run: |
+          BIN=".pio/build/T5-ePaper-S3-Pro/firmware.bin"
+          test -f "$BIN"
+          SIZE=$(wc -c < "$BIN")
+          echo "firmware.bin size: $SIZE bytes (limit: 1572864 bytes)"
+          test "$SIZE" -le 1572864

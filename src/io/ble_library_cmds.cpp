@@ -1,11 +1,14 @@
 #include "ble_manager.h"
 #include "power_manager.h"
 #include "device_identity.h"
+#include "web_server.h"
 #include "wifi_portal_probe.h"
 #include "../config/app_config.h"
 #include "../core/queue_manager.h"
 #include "../storage/storage_adapter.h"
 #include <ArduinoJson.h>
+#include <WiFi.h>
+#include <vector>
 
 bool BleManager::processExtendedJsonCommand(const String &cmd, const String &jsonStr) {
     JsonDocument doc;
@@ -96,6 +99,70 @@ bool BleManager::processExtendedJsonCommand(const String &cmd, const String &jso
         sendPortalStatusResponse("wifi_portal_get", true, PortalProbe.getStatus().summary);
         return true;
     }
+    if (cmd == "wifi_portal_check") {
+        if (WiFi.status() == WL_CONNECTED) {
+            const CaptivePortalStatus cp = PortalProbe.probe();
+            sendPortalStatusResponse("wifi_portal_check", true, cp.summary);
+        } else {
+            sendPortalStatusResponse("wifi_portal_check", false, "Wi-Fi LAN not connected");
+        }
+        return true;
+    }
+    if (cmd == "wifi_scan") {
+        const bool wasRunning = WebManager.isRunning();
+        if (!wasRunning) {
+            WiFi.mode(WIFI_STA);
+            WiFi.disconnect(true);
+            delay(40);
+        } else if (!WebManager.isStaMode()) {
+            WiFi.mode(WIFI_AP_STA);
+        }
+        const int n = WiFi.scanNetworks(false, false);
+        struct ApEntry { String ssid; int rssi; bool secured; };
+        std::vector<ApEntry> list;
+        for (int i = 0; i < n; i++) {
+            String s = WiFi.SSID(i);
+            s.trim();
+            if (s.length() == 0) continue;
+            const int rssi = WiFi.RSSI(i);
+            bool exists = false;
+            for (auto &entry : list) {
+                if (entry.ssid == s) {
+                    if (rssi > entry.rssi) entry.rssi = rssi;
+                    exists = true;
+                    break;
+                }
+            }
+            if (!exists) list.push_back({s, rssi, WiFi.encryptionType(i) != WIFI_AUTH_OPEN});
+        }
+        WiFi.scanDelete();
+        if (!wasRunning) WiFi.mode(WIFI_OFF);
+
+        for (size_t i = 0; i < list.size(); i++) {
+            for (size_t j = i + 1; j < list.size(); j++) {
+                if (list[j].rssi > list[i].rssi) {
+                    ApEntry tmp = list[i];
+                    list[i] = list[j];
+                    list[j] = tmp;
+                }
+            }
+        }
+        JsonDocument resp;
+        resp["cmd"] = "wifi_scan";
+        resp["success"] = true;
+        JsonArray arr = resp["networks"].to<JsonArray>();
+        const size_t limit = min(list.size(), static_cast<size_t>(WIFI_SCAN_MAX_RESULTS));
+        for (size_t i = 0; i < limit; i++) {
+            JsonObject obj = arr.add<JsonObject>();
+            obj["ssid"] = list[i].ssid;
+            obj["rssi"] = list[i].rssi;
+            obj["secured"] = list[i].secured;
+        }
+        String out;
+        serializeJson(resp, out);
+        sendResponse(out);
+        return true;
+    }
     if (cmd == "wifi_portal_accept") {
         String resMsg;
         bool ok = PortalProbe.tryAutoAccept(resMsg);
@@ -173,6 +240,7 @@ void BleManager::sendSettingsResponse() {
     JsonDocument doc;
     doc["cmd"] = "settings_get";
     doc["success"] = true;
+    doc["fwVersion"] = APP_VERSION;
     doc["sleepEnabled"] = Storage.loadSleepEnabled();
     doc["autoDimEnabled"] = Storage.loadAutoDimEnabled();
     doc["s3Wake"] = Storage.loadS3WakeEnabled();

@@ -11,6 +11,7 @@ void BarcodeWebServer::handleQueue() {
     touchClientActivity();
     JsonDocument doc;
     doc["version"] = QUEUE_SCHEMA_VERSION;
+    doc["fwVersion"] = APP_VERSION;
 
     JsonArray itemsArr = doc["items"].to<JsonArray>();
     for (size_t i = 0; i < Queue.count(); i++) {

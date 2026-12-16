@@ -2,6 +2,14 @@
 
 #include <Arduino.h>
 
+#define APP_VERSION              "0.4.0"
+
+// Barcode & Editor Limits
+#define QR_MAX_VERSION           10
+#define QR_MAX_PAYLOAD_BYTES     271
+#define EDITOR_CODE_MAX_LEN      120
+#define EDITOR_TEXT_MAX_LEN      48
+
 // Wi-Fi Access Point & Captive Portal
 #define WIFI_AP_SSID             "PaperCode"
 #define WIFI_AP_PASS             "12345678"

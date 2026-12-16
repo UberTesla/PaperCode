@@ -1,6 +1,7 @@
 #include "display_manager.h"
 #include "display_internal.h"
 #include "device_identity.h"
+#include "../config/app_config.h"
 #include "../config/ui_config.h"
 #include "../core/queue_manager.h"
 
@@ -18,7 +19,7 @@ String clipText(FASTEPD *epd, const String &s, int32_t maxW) {
     return out;
 }
 
-void drawListFooter(FASTEPD *epd, size_t page, size_t totalItems, const String &midLabel) {
+void drawListFooter(FASTEPD *epd, size_t page, size_t totalItems, const String &midLabel, bool midDisabled = false) {
     const size_t totalPages = max<size_t>(1, (totalItems + UI_BR_ITEMS_PER_PAGE - 1) / UI_BR_ITEMS_PER_PAGE);
     epd->drawLine(0, UI_NAV_TOP_Y, DISPLAY_WIDTH - 1, UI_NAV_TOP_Y, BBEP_BLACK);
     epd->fillRect(0, UI_NAV_TOP_Y + 1, DISPLAY_WIDTH, DISPLAY_HEIGHT - UI_NAV_TOP_Y - 1, BBEP_WHITE);
@@ -26,7 +27,7 @@ void drawListFooter(FASTEPD *epd, size_t page, size_t totalItems, const String &
     char prevLbl[24];
     snprintf(prevLbl, sizeof(prevLbl), "< Page (%u/%u)", static_cast<unsigned int>(page + 1), static_cast<unsigned int>(totalPages));
     displayDrawButton(epd, UI_NAV_PREV_X, UI_NAV_BTN_Y, UI_NAV_PREV_W, UI_NAV_BTN_H, prevLbl, false, page == 0);
-    displayDrawButton(epd, UI_NAV_MENU_X, UI_NAV_BTN_Y, UI_NAV_MENU_W, UI_NAV_BTN_H, midLabel, false);
+    displayDrawButton(epd, UI_NAV_MENU_X, UI_NAV_BTN_Y, UI_NAV_MENU_W, UI_NAV_BTN_H, midLabel, false, midDisabled);
     displayDrawButton(epd, UI_NAV_NEXT_X, UI_NAV_BTN_Y, UI_NAV_NEXT_W, UI_NAV_BTN_H, "Page >", false, (page + 1) >= totalPages);
 }
 
@@ -37,7 +38,7 @@ void drawQueueTab(FASTEPD *epd, const BrowserViewState &view) {
         epd->setFont(FONT_12x16);
         epd->setTextColor(BBEP_BLACK, BBEP_TRANSPARENT);
         epd->drawString("Active Queue is empty. Open Library or Playlists tab.", 150, 230);
-        drawListFooter(epd, 0, 0, "Clear Queue");
+        drawListFooter(epd, 0, 0, "Clear Queue", true);
         return;
     }
 
@@ -183,20 +184,26 @@ void drawSettingsTab(FASTEPD *epd, const BrowserViewState &view) {
     epd->setTextColor(BBEP_BLACK, BBEP_TRANSPARENT);
     String idLine = view.statusNotice.length() > 0
                         ? view.statusNotice
-                        : ("ID: " + DeviceIdentity::getBleDeviceName() + " | " + view.storageLabel);
+                        : ("v" APP_VERSION " | " + DeviceIdentity::getBleDeviceName() + " | " + view.storageLabel);
     String pwrLine = "BLE: " + DeviceIdentity::getBleMac() + " | " + Power.formatBatteryText(view.power);
     epd->drawString(clipText(epd, idLine, UI_SET_INFO_TEXT_MAX_W).c_str(), UI_SET_BAR_X, UI_SET_INFO_BOX_Y + 14);
     epd->drawString(clipText(epd, pwrLine, UI_SET_INFO_TEXT_MAX_W).c_str(), UI_SET_BAR_X, UI_SET_INFO_BOX_Y + 46);
+    const String storTag = (view.storageLabel == "SD") ? "SD" : "FS";
     displayDrawButton(epd, UI_SET_EXPORT_BTN_X, UI_SET_XFER_BTN_Y, UI_SET_EXPORT_BTN_W, UI_SET_XFER_BTN_H,
-                      "Export SD", false, !view.storageMounted);
+                      "Export " + storTag, false, !view.storageMounted);
+    displayDrawButton(epd, UI_SET_MERGE_BTN_X, UI_SET_XFER_BTN_Y, UI_SET_MERGE_BTN_W, UI_SET_XFER_BTN_H,
+                      view.confirmImportMode == 1 ? "Sure? Mrg" : ("Merge " + storTag),
+                      view.confirmImportMode == 1, !view.hasBackupFile);
     displayDrawButton(epd, UI_SET_IMPORT_BTN_X, UI_SET_XFER_BTN_Y, UI_SET_IMPORT_BTN_W, UI_SET_XFER_BTN_H,
-                      view.confirmImportBackup ? "Sure? Imp" : "Import SD", view.confirmImportBackup, !view.hasBackupFile);
+                      view.confirmImportMode == 2 ? "Sure? Rpl" : ("Repl " + storTag),
+                      view.confirmImportMode == 2, !view.hasBackupFile);
 
     epd->drawLine(0, UI_NAV_TOP_Y, DISPLAY_WIDTH - 1, UI_NAV_TOP_Y, BBEP_BLACK);
     epd->fillRect(0, UI_NAV_TOP_Y + 1, DISPLAY_WIDTH, DISPLAY_HEIGHT - UI_NAV_TOP_Y - 1, BBEP_WHITE);
     displayDrawButton(epd, UI_SET_FOOT_BLE_X, UI_NAV_BTN_Y, UI_SET_FOOT_BLE_W, UI_NAV_BTN_H, "BLE Sync", false);
     displayDrawButton(epd, UI_SET_FOOT_AP_X, UI_NAV_BTN_Y, UI_SET_FOOT_AP_W, UI_NAV_BTN_H, "Offline AP", false);
     displayDrawButton(epd, UI_SET_FOOT_LAN_X, UI_NAV_BTN_Y, UI_SET_FOOT_LAN_W, UI_NAV_BTN_H, "Wi-Fi LAN", false);
+    displayDrawButton(epd, UI_SET_FOOT_WIFI_X, UI_NAV_BTN_Y, UI_SET_FOOT_WIFI_W, UI_NAV_BTN_H, "Wi-Fi List", false);
     displayDrawButton(epd, UI_SET_FOOT_REBOOT_X, UI_NAV_BTN_Y, UI_SET_FOOT_REBOOT_W, UI_NAV_BTN_H, "M5Boot", false);
 }
 

@@ -1,5 +1,5 @@
-const CACHE_NAME = 'papercode-pwa-v6';
-const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
+const CACHE_NAME = 'papercode-pwa-v7';
+const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './zxing-browser.min.js'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

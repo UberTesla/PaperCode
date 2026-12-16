@@ -142,6 +142,7 @@ void BleManager::sendQueueResponse(bool includeItems) {
     JsonDocument doc;
     doc["cmd"] = includeItems ? "queue" : "state";
     doc["version"] = QUEUE_SCHEMA_VERSION;
+    doc["fwVersion"] = APP_VERSION;
 
     if (includeItems) {
         JsonArray itemsArr = doc["items"].to<JsonArray>();

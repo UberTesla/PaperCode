@@ -5,7 +5,7 @@
 #include "../core/queue_manager.h"
 
 enum EditorMode {
-    ED_NONE = 0,
+    ED_MODE_NONE = 0,
     ED_BARCODE,
     ED_PLAYLIST
 };
