@@ -61,12 +61,14 @@ $RuntimeExports = '["HEAPU8","HEAP32","ccall","cwrap","UTF8ToString","stringToUT
 Write-Host "[2/2] Building PaperCode WASM emulator..."
 em++ -std=c++17 -O2 `
     -DPAPERCODE_EMULATOR -DARDUINO=100 `
+    -DARDUINOJSON_ENABLE_ARDUINO_STREAM=0 -DARDUINOJSON_ENABLE_ARDUINO_PRINT=0 `
     -I "./emulator/mocks" `
     -I "./src" `
     -I "$LibDeps/ArduinoJson/src" `
     -I "$LibDeps/QRCode/src" `
     -I "$LibDeps/FastEPD/src" `
     @Sources `
+    --no-entry `
     -sMODULARIZE=1 `
     -sEXPORT_NAME=PaperCodeEmu `
     -sALLOW_MEMORY_GROWTH=1 `

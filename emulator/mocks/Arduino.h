@@ -1,5 +1,10 @@
 #pragma once
 
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
@@ -14,19 +19,32 @@
 #define ARDUINO 100
 #endif
 
+#ifndef ARDUINOJSON_ENABLE_ARDUINO_STRING
+#define ARDUINOJSON_ENABLE_ARDUINO_STRING 1
+#endif
+#ifndef ARDUINOJSON_ENABLE_ARDUINO_STREAM
+#define ARDUINOJSON_ENABLE_ARDUINO_STREAM 0
+#endif
+#ifndef ARDUINOJSON_ENABLE_ARDUINO_PRINT
+#define ARDUINOJSON_ENABLE_ARDUINO_PRINT 0
+#endif
+#ifndef ARDUINOJSON_ENABLE_PROGMEM
+#define ARDUINOJSON_ENABLE_PROGMEM 1
+#endif
+
 #ifndef PROGMEM
 #define PROGMEM
 #endif
 
 class __FlashStringHelper;
 #define F(string_literal) (reinterpret_cast<const __FlashStringHelper *>(string_literal))
-inline uint8_t pgm_read_byte(const void *addr) { return *reinterpret_cast<const uint8_t *>(addr); }
-inline uint16_t pgm_read_word(const void *addr) { return *reinterpret_cast<const uint16_t *>(addr); }
-inline uint32_t pgm_read_dword(const void *addr) { return *reinterpret_cast<const uint32_t *>(addr); }
-inline float pgm_read_float(const void *addr) { return *reinterpret_cast<const float *>(addr); }
-inline double pgm_read_double(const void *addr) { return *reinterpret_cast<const double *>(addr); }
-inline const void *pgm_read_ptr(const void *addr) { return *reinterpret_cast<const void *const *>(addr); }
-inline void *memcpy_P(void *dest, const void *src, size_t n) { return std::memcpy(dest, src, n); }
+#define pgm_read_byte(addr)   (*reinterpret_cast<const uint8_t *>(addr))
+#define pgm_read_word(addr)   (*reinterpret_cast<const uint16_t *>(addr))
+#define pgm_read_dword(addr)  (*reinterpret_cast<const uint32_t *>(addr))
+#define pgm_read_float(addr)  (*reinterpret_cast<const float *>(addr))
+#define pgm_read_double(addr) (*reinterpret_cast<const double *>(addr))
+#define pgm_read_ptr(addr)    (*reinterpret_cast<const void *const *>(addr))
+#define memcpy_P(dst, src, n) std::memcpy((dst), (src), (n))
 
 #ifndef DEC
 #define DEC 10
@@ -63,6 +81,10 @@ inline long map(long x, long inMin, long inMax, long outMin, long outMax) {
 class String {
 public:
     String() = default;
+    String(const String &) = default;
+    String(String &&) = default;
+    String &operator=(const String &) = default;
+    String &operator=(String &&) = default;
     String(const char *s) : _s(s ? s : "") {}
     String(const std::string &s) : _s(s) {}
     String(char c) : _s(1, c) {}

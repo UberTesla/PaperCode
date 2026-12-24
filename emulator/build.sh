@@ -23,6 +23,7 @@ emcc -std=c99 -O2 -I "$LIB_DEPS/QRCode/src" -c "$LIB_DEPS/QRCode/src/qrcode.c" -
 echo "[2/2] Building PaperCode WASM emulator..."
 em++ -std=c++17 -O2 \
     -DPAPERCODE_EMULATOR -DARDUINO=100 \
+    -DARDUINOJSON_ENABLE_ARDUINO_STREAM=0 -DARDUINOJSON_ENABLE_ARDUINO_PRINT=0 \
     -I "./emulator/mocks" \
     -I "./src" \
     -I "$LIB_DEPS/ArduinoJson/src" \
@@ -58,6 +59,7 @@ em++ -std=c++17 -O2 \
     ./emulator/hal/emu_platform_stubs.cpp \
     ./emulator/hal/emu_entry.cpp \
     "$OUT_DIR/qrcode.o" \
+    --no-entry \
     -sMODULARIZE=1 \
     -sEXPORT_NAME=PaperCodeEmu \
     -sALLOW_MEMORY_GROWTH=1 \
