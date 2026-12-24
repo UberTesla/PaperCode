@@ -3,3 +3,4 @@
 *.elf
 *.map
 compile_commands.json
+emulator/build/

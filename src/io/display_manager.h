@@ -48,6 +48,7 @@ public:
     void showBlePortal(const String &deviceName, const String &bleMac, bool connected, const String &companionUrl);
     void showMessage(const String &title, const String &message);
     void showSleepBadge(const StatusBarContext &status);
+    void partialUpdate(int32_t x, int32_t y, int32_t w, int32_t h);
 
     bool readExpanderButtonS3();
 
@@ -62,7 +63,7 @@ private:
     void drawSyncFooter(const String &centerLabel);
     void drawCenteredText(const String &text, int32_t y, int32_t minX, int32_t maxX, bool titleFont, uint8_t color);
     void drawCenteredBoldSub(const String &text, int32_t y, int32_t minX, int32_t maxX, uint8_t color);
-    void updateScreen();
+    void updateScreen(bool partial = false);
 };
 
 extern DisplayManager Display;

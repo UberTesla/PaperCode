@@ -1,0 +1,79 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Cache PlatformIO packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio/platforms
+            ~/.platformio/packages
+            .pio/libdeps
+          key: ${{ runner.os }}-pio-pages-${{ hashFiles('platformio.ini', 'boards/T5-ePaper-S3-Pro.json') }}
+
+      - name: Install PlatformIO and fetch library dependencies
+        run: |
+          pip install --upgrade platformio
+          pio pkg install -e T5-ePaper-S3-Pro
+
+      - name: Set up Emscripten SDK
+        uses: mymindstorm/setup-emsdk@v14
+
+      - name: Build WASM web emulator
+        run: |
+          chmod +x ./emulator/build.sh
+          ./emulator/build.sh
+
+      - name: Assemble GitHub Pages site
+        run: |
+          rm -rf _site
+          mkdir -p _site/emulator/config _site/emulator/build
+          cp -r docs/. _site/
+          cp emulator/index.html emulator/styles.css emulator/emulator.js emulator/emulator_controls.js _site/emulator/
+          cp emulator/config/emulator_config.js _site/emulator/config/
+          cp emulator/build/papercode_emu.js emulator/build/papercode_emu.wasm _site/emulator/build/
+          touch _site/.nojekyll
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

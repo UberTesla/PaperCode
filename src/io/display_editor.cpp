@@ -5,15 +5,15 @@
 
 namespace {
 
-void drawFieldRow(FASTEPD *epd, int32_t y, const String &label, const String &val, const String &action) {
-    epd->drawRect(20, y, DISPLAY_WIDTH - 40, 70, BBEP_BLACK);
-    epd->setFont(FONT_12x16);
-    epd->setTextColor(BBEP_BLACK, BBEP_TRANSPARENT);
+void drawFieldRow(DisplayHal *hal, int32_t y, const String &label, const String &val, const String &action) {
+    hal->drawRect(20, y, DISPLAY_WIDTH - 40, 70, HAL_COLOR_BLACK);
+    hal->setFont(HAL_FONT_12x16);
+    hal->setTextColor(HAL_COLOR_BLACK, HAL_COLOR_TRANSPARENT);
     String txt = label + ": " + (val.length() > 0 ? val : "(empty)");
     if (txt.length() > 54) txt = txt.substring(0, 51) + "...";
-    epd->drawString(txt.c_str(), 36, y + 27);
+    hal->drawString(txt.c_str(), 36, y + 27);
     if (action.length() > 0) {
-        displayDrawButton(epd, 720, y + 11, 204, 48, action, false);
+        displayDrawButton(hal, 720, y + 11, 204, 48, action, false);
     }
 }
 
@@ -28,24 +28,24 @@ int findInPlaylist(const BarcodePlaylist &pl, const String &id) {
 
 void DisplayManager::showEditor(const EditorViewState &view) {
     if (!_initialized) return;
-    FASTEPD *epd = displayGetEpd();
-    epd->fillScreen(BBEP_WHITE);
+    DisplayHal *hal = displayGetHal();
+    hal->fillScreen(HAL_COLOR_WHITE);
 
-    epd->fillRect(0, 0, DISPLAY_WIDTH, UI_KB_HEADER_H, BBEP_BLACK);
+    hal->fillRect(0, 0, DISPLAY_WIDTH, UI_KB_HEADER_H, HAL_COLOR_BLACK);
     if (view.mode == ED_BARCODE) {
-        drawCenteredText(view.isNew ? "NEW BARCODE" : "EDIT BARCODE", 18, 20, DISPLAY_WIDTH - 20, false, BBEP_WHITE);
-        drawFieldRow(epd, 66, "Title", view.item.title, "Edit");
-        drawFieldRow(epd, 146, "Code*", view.item.code, "Edit");
-        drawFieldRow(epd, 226, "Format", view.item.type, "Cycle");
-        drawFieldRow(epd, 306, "Notes", view.item.notes, "Edit");
-        drawFieldRow(epd, 386, "Counter", String(view.item.count), "Reset 0");
+        drawCenteredText(view.isNew ? "NEW BARCODE" : "EDIT BARCODE", 18, 20, DISPLAY_WIDTH - 20, false, HAL_COLOR_WHITE);
+        drawFieldRow(hal, 66, "Title", view.item.title, "Edit");
+        drawFieldRow(hal, 146, "Code*", view.item.code, "Edit");
+        drawFieldRow(hal, 226, "Format", view.item.type, "Cycle");
+        drawFieldRow(hal, 306, "Notes", view.item.notes, "Edit");
+        drawFieldRow(hal, 386, "Counter", String(view.item.count), "Reset 0");
 
-        displayDrawButton(epd, 20, UI_KB_FOOT_Y, 280, UI_KB_FOOT_H, "Cancel", false);
-        displayDrawButton(epd, 320, UI_KB_FOOT_Y, 300, UI_KB_FOOT_H, "Save", true);
-        displayDrawButton(epd, 640, UI_KB_FOOT_Y, 300, UI_KB_FOOT_H, "Save + Queue", true);
+        displayDrawButton(hal, 20, UI_KB_FOOT_Y, 280, UI_KB_FOOT_H, "Cancel", false);
+        displayDrawButton(hal, 320, UI_KB_FOOT_Y, 300, UI_KB_FOOT_H, "Save", true);
+        displayDrawButton(hal, 640, UI_KB_FOOT_Y, 300, UI_KB_FOOT_H, "Save + Queue", true);
     } else {
-        drawCenteredText(view.isNew ? "NEW PLAYLIST" : "EDIT PLAYLIST", 18, 20, DISPLAY_WIDTH - 20, false, BBEP_WHITE);
-        drawFieldRow(epd, 64, "Name", view.playlist.name, "Rename");
+        drawCenteredText(view.isNew ? "NEW PLAYLIST" : "EDIT PLAYLIST", 18, 20, DISPLAY_WIDTH - 20, false, HAL_COLOR_WHITE);
+        drawFieldRow(hal, 64, "Name", view.playlist.name, "Rename");
 
         const size_t perPage = 4;
         const size_t totalPages = max<size_t>(1, (view.pool.size() + perPage - 1) / perPage);
@@ -55,28 +55,28 @@ void DisplayManager::showEditor(const EditorViewState &view) {
             const BarcodeItem &it = view.pool[idx];
             const int32_t ry = 138 + static_cast<int32_t>(r) * 80;
             const int order = findInPlaylist(view.playlist, it.id);
-            epd->drawRect(20, ry, DISPLAY_WIDTH - 40, 74, BBEP_BLACK);
-            if (order > 0) epd->fillRect(22, ry + 2, 10, 70, BBEP_BLACK);
+            hal->drawRect(20, ry, DISPLAY_WIDTH - 40, 74, HAL_COLOR_BLACK);
+            if (order > 0) hal->fillRect(22, ry + 2, 10, 70, HAL_COLOR_BLACK);
 
             String line = (order > 0 ? ("[#" + String(order) + "] ") : "[  ] ") + it.title;
             if (line.length() > 58) line = line.substring(0, 55) + "...";
-            epd->setFont(FONT_12x16);
-            epd->setTextColor(BBEP_BLACK, BBEP_TRANSPARENT);
-            epd->drawString(line.c_str(), 44, ry + 14);
+            hal->setFont(HAL_FONT_12x16);
+            hal->setTextColor(HAL_COLOR_BLACK, HAL_COLOR_TRANSPARENT);
+            hal->drawString(line.c_str(), 44, ry + 14);
 
             String sub = it.code + (it.inLibrary ? "" : " (hidden)");
             if (sub.length() > 58) sub = sub.substring(0, 55) + "...";
-            epd->drawString(sub.c_str(), 44, ry + 44);
+            hal->drawString(sub.c_str(), 44, ry + 44);
         }
 
         char pgLbl[20];
         snprintf(pgLbl, sizeof(pgLbl), "< %u/%u", static_cast<unsigned int>(view.page + 1),
                  static_cast<unsigned int>(totalPages));
-        displayDrawButton(epd, 20, UI_KB_FOOT_Y, 210, UI_KB_FOOT_H, pgLbl, false, view.page == 0);
-        displayDrawButton(epd, 245, UI_KB_FOOT_Y, 220, UI_KB_FOOT_H, "Cancel", false);
-        displayDrawButton(epd, 480, UI_KB_FOOT_Y, 230, UI_KB_FOOT_H, "Save", true);
-        displayDrawButton(epd, 725, UI_KB_FOOT_Y, 215, UI_KB_FOOT_H, "Page >", false, (view.page + 1) >= totalPages);
+        displayDrawButton(hal, 20, UI_KB_FOOT_Y, 210, UI_KB_FOOT_H, pgLbl, false, view.page == 0);
+        displayDrawButton(hal, 245, UI_KB_FOOT_Y, 220, UI_KB_FOOT_H, "Cancel", false);
+        displayDrawButton(hal, 480, UI_KB_FOOT_Y, 230, UI_KB_FOOT_H, "Save", true);
+        displayDrawButton(hal, 725, UI_KB_FOOT_Y, 215, UI_KB_FOOT_H, "Page >", false, (view.page + 1) >= totalPages);
     }
 
-    updateScreen();
+    updateScreen(false);
 }

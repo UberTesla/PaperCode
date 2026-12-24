@@ -13,7 +13,18 @@ PaperCode/
 │   ├── manifest.webmanifest     # PWA app manifest
 │   ├── icon.svg                 # PWA icon
 │   └── sw.js                    # Service Worker for offline PWA shell caching
+├── emulator/
+│   ├── config/emulator_config.js# Emulator palette, timings, shortcuts, and USB presets
+│   ├── hal/                     # 960×540 1-bit canvas DisplayHal, storage, and platform stubs
+│   ├── mocks/                   # Minimal Arduino/ESP32 header shims for WASM compilation
+│   ├── build.ps1 / build.sh     # Emscripten WASM build scripts (relative paths)
+│   ├── serve.mjs                # Zero-dependency local static server
+│   ├── index.html / styles.css / emulator.js # Monochrome canvas UI & input controls
+│   └── README.md                # Emulator build and usage instructions
 ├── src/
+│   ├── hal/
+│   │   ├── display_hal.h        # Pure C++ DisplayHal interface (1-bit draw + full/partial refresh)
+│   │   └── display_hal_fastepd.cpp # ESP32-S3 FastEPD implementation (#ifndef PAPERCODE_EMULATOR)
 │   ├── config/
 │   │   ├── app_config.h         # Wi-Fi, captive portal probe, USB CDC, BLE NUS UUIDs, NVS keys
 │   │   ├── code128_table.h      # ISO/IEC 15417 Code 128 pattern table
@@ -39,7 +50,7 @@ PaperCode/
 │   │   ├── display_browser.cpp  # On-device Queue, Library, Playlists, and Settings UI
 │   │   ├── display_editor.cpp   # On-device Barcode & Playlist editor screen
 │   │   ├── display_empty.cpp    # Empty-queue screen with QR for the active management interface
-│   │   ├── display_internal.h   # Internal FastEPD sharing header for display modules
+│   │   ├── display_internal.h   # Internal DisplayHal sharing header for display modules
 │   │   ├── display_keyboard.cpp # On-device landscape touch keyboard
 │   │   ├── display_manager.h/.cpp# FastEPD core renderer, bold subtitles, counter widget, 4-btn footer
 │   │   ├── display_portals.cpp  # Wi-Fi LAN, Offline AP, and BLE Sync portal screens with MAC
