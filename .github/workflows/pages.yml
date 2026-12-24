@@ -49,14 +49,27 @@ jobs:
           chmod +x ./emulator/build.sh
           ./emulator/build.sh
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: invictory/package-lock.json
+
+      - name: Build InVictory web app
+        run: |
+          npm --prefix invictory ci
+          npm --prefix invictory run build
+
       - name: Assemble GitHub Pages site
         run: |
           rm -rf _site
-          mkdir -p _site/emulator/config _site/emulator/build
+          mkdir -p _site/emulator/config _site/emulator/build _site/invictory
           cp -r docs/. _site/
           cp emulator/index.html emulator/styles.css emulator/emulator.js emulator/emulator_controls.js _site/emulator/
           cp emulator/config/emulator_config.js _site/emulator/config/
           cp emulator/build/papercode_emu.js emulator/build/papercode_emu.wasm _site/emulator/build/
+          cp -r invictory/dist/. _site/invictory/
           touch _site/.nojekyll
 
       - name: Configure Pages

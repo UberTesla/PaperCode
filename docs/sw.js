@@ -1,4 +1,4 @@
-const CACHE_NAME = 'papercode-pwa-v8';
+const CACHE_NAME = 'papercode-pwa-v9';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './zxing-browser.min.js'];
 
 self.addEventListener('install', (event) => {
@@ -17,7 +17,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  if (url.pathname.includes('/emulator/') || url.pathname.endsWith('/emulator')) return;
+  if (url.pathname.includes('/emulator/') || url.pathname.endsWith('/emulator') || url.pathname.includes('/invictory/') || url.pathname.endsWith('/invictory')) return;
   event.respondWith(
     fetch(event.request).then((resp) => {
       if (resp && resp.status === 200) {
