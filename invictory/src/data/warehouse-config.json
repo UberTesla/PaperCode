@@ -1,0 +1,413 @@
+{
+  "version": "0.1.0",
+  "unit": "open-spans",
+  "origin": "southwest",
+  "warehouses": {
+    "w8_10": {
+      "id": "W8_10",
+      "label": "Warehouses 8 & 10",
+      "spansEW": 14,
+      "spansNS": 10.5,
+      "southShortSpan": {
+        "yStart": 0,
+        "yEnd": 0.5
+      },
+      "footprintPolygon": [
+        [0, 0],
+        [14, 0],
+        [14, 7.5],
+        [11, 10.5],
+        [0, 10.5]
+      ]
+    },
+    "w11Stub": {
+      "id": "W11",
+      "label": "Warehouse 11 (Stub)",
+      "status": "placeholder",
+      "detailedMappingDeferred": true,
+      "spansEW": 7,
+      "spansNS": 4,
+      "bounds": {
+        "xMin": 14,
+        "xMax": 21,
+        "yMin": 0,
+        "yMax": 4
+      },
+      "portalPoint": {
+        "x": 14,
+        "y": 1.75
+      }
+    }
+  },
+  "corridors": [
+    {
+      "id": "main-aisle",
+      "label": "Main Aisle (South)",
+      "orientation": "horizontal",
+      "bounds": { "xMin": 0, "xMax": 14, "yMin": 1.25, "yMax": 2.25 },
+      "centerY": 1.75
+    },
+    {
+      "id": "back-aisle",
+      "label": "Back Aisle (North)",
+      "orientation": "horizontal",
+      "bounds": { "xMin": 0, "xMax": 11.25, "yMin": 8.5, "yMax": 9.5 },
+      "centerY": 9.0
+    },
+    {
+      "id": "west-lane",
+      "label": "West Dock / Aisle A Lane",
+      "orientation": "vertical",
+      "bounds": { "xMin": 0, "xMax": 0.9, "yMin": 1.75, "yMax": 9.0 },
+      "centerX": 0.45
+    },
+    {
+      "id": "aisle-B",
+      "label": "Aisle B",
+      "orientation": "vertical",
+      "bounds": { "xMin": 2.35, "xMax": 3.15, "yMin": 1.75, "yMax": 9.0 },
+      "centerX": 2.75
+    },
+    {
+      "id": "aisle-C",
+      "label": "Aisle C",
+      "orientation": "vertical",
+      "bounds": { "xMin": 5.05, "xMax": 5.85, "yMin": 1.75, "yMax": 9.0 },
+      "centerX": 5.45
+    },
+    {
+      "id": "aisle-D",
+      "label": "Aisle D",
+      "orientation": "vertical",
+      "bounds": { "xMin": 7.75, "xMax": 8.55, "yMin": 1.75, "yMax": 9.0 },
+      "centerX": 8.15
+    },
+    {
+      "id": "aisle-E",
+      "label": "Aisle E",
+      "orientation": "vertical",
+      "bounds": { "xMin": 10.45, "xMax": 11.25, "yMin": 1.75, "yMax": 9.0 },
+      "centerX": 10.85
+    }
+  ],
+  "nonStorageZones": [
+    {
+      "id": "O",
+      "role": "office",
+      "label": "O — Office",
+      "polygon": [
+        [11.0, 10.5],
+        [13.0, 8.5],
+        [12.15, 8.5],
+        [10.5, 10.15]
+      ]
+    },
+    {
+      "id": "E",
+      "role": "forklift-parking",
+      "label": "E — Forklift Parking",
+      "polygon": [
+        [11.25, 7.03],
+        [12.5, 7.03],
+        [12.5, 8.5],
+        [11.25, 8.5]
+      ]
+    },
+    {
+      "id": "SUPPORT",
+      "role": "support",
+      "label": "Support (Parking / Lockers / Misc)",
+      "polygon": [
+        [12.5, 7.03],
+        [14.0, 7.03],
+        [14.0, 7.5],
+        [13.0, 8.5],
+        [12.5, 8.5]
+      ]
+    }
+  ],
+  "endBayRule": {
+    "widthUnits": 4,
+    "extensionPastBeamUnits": 4,
+    "overflowEndCapDepth": 1,
+    "overflowDiscouraged": true,
+    "overflowWarning": "1-deep end cap overflow is discouraged due to tugger train maneuverability."
+  },
+  "backToBackPairs": [
+    ["B-even", "C-odd"],
+    ["C-even", "D-odd"],
+    ["D-even", "E-odd"]
+  ],
+  "aisleGenerators": [
+    {
+      "key": "A",
+      "prefix": "A",
+      "side": "west-backside",
+      "start": 1,
+      "end": 7,
+      "step": 1,
+      "yStart": 2.25,
+      "yEnd": 8.5,
+      "xMin": 0.9,
+      "xMax": 1.4,
+      "accessCorridorId": "west-lane",
+      "facing": "west",
+      "bayWidthUnits": 10,
+      "bayDepthUnits": 2,
+      "role": "endcap-mixed",
+      "applyEndBayRule": false,
+      "notes": "2-deep backside endcap bays behind B-odd for excess/mixed ware."
+    },
+    {
+      "key": "B-odd",
+      "prefix": "B",
+      "side": "odd",
+      "start": 1,
+      "end": 13,
+      "step": 2,
+      "yStart": 2.25,
+      "yEnd": 8.5,
+      "xMin": 1.4,
+      "xMax": 2.35,
+      "accessCorridorId": "aisle-B",
+      "facing": "east",
+      "bayWidthUnits": 10,
+      "bayDepthUnits": 4,
+      "applyEndBayRule": true
+    },
+    {
+      "key": "B-even",
+      "prefix": "B",
+      "side": "even",
+      "start": 2,
+      "end": 14,
+      "step": 2,
+      "yStart": 2.25,
+      "yEnd": 8.5,
+      "xMin": 3.15,
+      "xMax": 4.1,
+      "accessCorridorId": "aisle-B",
+      "facing": "west",
+      "bayWidthUnits": 10,
+      "bayDepthUnits": 4,
+      "applyEndBayRule": true
+    },
+    {
+      "key": "C-odd",
+      "prefix": "C",
+      "side": "odd",
+      "start": 1,
+      "end": 33,
+      "step": 2,
+      "yStart": 2.25,
+      "yEnd": 8.5,
+      "xMin": 4.1,
+      "xMax": 5.05,
+      "accessCorridorId": "aisle-C",
+      "facing": "east",
+      "bayWidthUnits": 4,
+      "bayDepthUnits": 4,
+      "applyEndBayRule": true
+    },
+    {
+      "key": "C-even",
+      "prefix": "C",
+      "side": "even",
+      "start": 2,
+      "end": 34,
+      "step": 2,
+      "yStart": 2.25,
+      "yEnd": 8.5,
+      "xMin": 5.85,
+      "xMax": 6.8,
+      "accessCorridorId": "aisle-C",
+      "facing": "west",
+      "bayWidthUnits": 4,
+      "bayDepthUnits": 4,
+      "applyEndBayRule": true
+    },
+    {
+      "key": "D-odd",
+      "prefix": "D",
+      "side": "odd",
+      "start": 1,
+      "end": 33,
+      "step": 2,
+      "yStart": 2.25,
+      "yEnd": 8.5,
+      "xMin": 6.8,
+      "xMax": 7.75,
+      "accessCorridorId": "aisle-D",
+      "facing": "east",
+      "bayWidthUnits": 4,
+      "bayDepthUnits": 4,
+      "applyEndBayRule": true
+    },
+    {
+      "key": "D-even",
+      "prefix": "D",
+      "side": "even",
+      "start": 2,
+      "end": 34,
+      "step": 2,
+      "yStart": 2.25,
+      "yEnd": 8.5,
+      "xMin": 8.55,
+      "xMax": 9.5,
+      "accessCorridorId": "aisle-D",
+      "facing": "west",
+      "bayWidthUnits": 4,
+      "bayDepthUnits": 4,
+      "applyEndBayRule": true
+    },
+    {
+      "key": "E-odd",
+      "prefix": "E",
+      "side": "odd",
+      "start": 1,
+      "end": 33,
+      "step": 2,
+      "slotCount": 17,
+      "yStart": 2.25,
+      "yEnd": 8.5,
+      "xMin": 9.5,
+      "xMax": 10.45,
+      "accessCorridorId": "aisle-E",
+      "facing": "east",
+      "bayWidthUnits": 4,
+      "bayDepthUnits": 4,
+      "applyEndBayRule": true
+    },
+    {
+      "key": "E-even",
+      "prefix": "E",
+      "side": "even",
+      "start": 2,
+      "end": 26,
+      "step": 2,
+      "slotCount": 17,
+      "yStart": 2.25,
+      "yEnd": 8.5,
+      "xMin": 11.25,
+      "xMax": 12.2,
+      "accessCorridorId": "aisle-E",
+      "facing": "west",
+      "bayWidthUnits": 4,
+      "bayDepthUnits": 4,
+      "applyEndBayRule": true
+    }
+  ],
+  "edgeBayGenerators": [
+    {
+      "key": "north-800s",
+      "edge": "north",
+      "start": 811,
+      "end": 817,
+      "step": 1,
+      "xStart": 0,
+      "spanPerBay": 1,
+      "yMin": 9.5,
+      "yMax": 10.5,
+      "accessCorridorId": "back-aisle",
+      "facing": "south",
+      "bayWidthUnits": 4,
+      "bayDepthUnits": 4
+    },
+    {
+      "key": "north-d-edge",
+      "edge": "north",
+      "items": [
+        { "id": "D37", "aliases": ["818"], "aisle": "D" },
+        { "id": "D39", "aliases": ["819"], "aisle": "D" }
+      ],
+      "xStart": 7,
+      "spanPerBay": 1,
+      "yMin": 9.5,
+      "yMax": 10.5,
+      "accessCorridorId": "back-aisle",
+      "facing": "south",
+      "bayWidthUnits": 4,
+      "bayDepthUnits": 4
+    },
+    {
+      "key": "south-860s",
+      "edge": "south",
+      "start": 861,
+      "end": 869,
+      "step": 1,
+      "xStart": 0,
+      "spanPerBay": 1,
+      "yMin": 0,
+      "yMax": 1.25,
+      "accessCorridorId": "main-aisle",
+      "facing": "north",
+      "bayWidthUnits": 4,
+      "bayDepthUnits": 4
+    },
+    {
+      "key": "south-610s",
+      "edge": "south",
+      "start": 610,
+      "end": 614,
+      "step": 1,
+      "xStart": 9,
+      "spanPerBay": 1,
+      "yMin": 0,
+      "yMax": 1.25,
+      "accessCorridorId": "main-aisle",
+      "facing": "north",
+      "bayWidthUnits": 4,
+      "bayDepthUnits": 4,
+      "role": "legacy-edge",
+      "notes": "South edge legacy naming."
+    }
+  ],
+  "bayOverrides": {
+    "811": {
+      "role": "held-overflow",
+      "isStorable": true,
+      "isGeneralPutaway": false,
+      "notes": "Reserved for held overflow ware bound for secondary sorting."
+    },
+    "E26": {
+      "role": "forklift-parking",
+      "isStorable": false,
+      "isGeneralPutaway": false,
+      "notes": "Forklift parking at north end of E-even below angled NE wall."
+    }
+  },
+  "stackingPatterns": {
+    "standard": {
+      "label": "Standard (4-wide × 2-high + 3-wide cap)",
+      "baseTiers": 2,
+      "hasPyramidCap": true,
+      "capWidthDelta": -1,
+      "referenceWidth": 4,
+      "referencePerSlice": 11
+    },
+    "flat": {
+      "label": "2-High Flat",
+      "baseTiers": 2,
+      "hasPyramidCap": false,
+      "capWidthDelta": 0,
+      "referenceWidth": 4,
+      "referencePerSlice": 8
+    },
+    "straight-3": {
+      "label": "3-High Straight",
+      "baseTiers": 3,
+      "hasPyramidCap": false,
+      "capWidthDelta": 0,
+      "referenceWidth": 4,
+      "referencePerSlice": 12
+    },
+    "straight-4": {
+      "label": "4-High Straight",
+      "baseTiers": 4,
+      "hasPyramidCap": false,
+      "capWidthDelta": 0,
+      "referenceWidth": 4,
+      "referencePerSlice": 16
+    }
+  }
+}
