@@ -16,9 +16,11 @@ export const MAP_STROKE = {
   grid: 0.75,
   gridShort: 1,
   bay: 1,
+  bayRecommended: 1.6,
   baySelected: 2.5,
   zone: 1.25,
   route: 3.5,
+  routeMarkerRadius: 5.5,
 } as const;
 
 export const MAP_FONT = {
@@ -47,7 +49,10 @@ export const MAP_COLORS = {
   stubStroke: '#64748b',
   routeStroke: '#38bdf8',
   routeNode: '#0ea5e9',
-  baySelectedStroke: '#38bdf8',
+  originMarker: '#22c55e',
+  originBayStroke: '#22c55e',
+  recommendedStroke: '#38bdf8',
+  baySelectedStroke: '#f8fafc',
   endBayAccent: '#f59e0b',
   textPrimary: '#f1f5f9',
   textMuted: '#94a3b8',
@@ -77,5 +82,7 @@ export const MAP_LEGEND: readonly LegendEntry[] = [
   { label: 'Forklift Parking (E / E26)', fill: BAY_ROLE_STYLE['forklift-parking'].fill, stroke: BAY_ROLE_STYLE['forklift-parking'].stroke },
   { label: 'Office (O)', fill: ZONE_ROLE_STYLE.office.fill, stroke: ZONE_ROLE_STYLE.office.stroke },
   { label: 'End Bay (4-wide, +4 ext.)', fill: BAY_ROLE_STYLE.standard.fill, stroke: MAP_COLORS.endBayAccent },
+  { label: 'Origin Marker / Bay', fill: MAP_COLORS.originMarker, stroke: MAP_COLORS.originBayStroke },
+  { label: 'Active Route / Recommended', fill: 'transparent', stroke: MAP_COLORS.recommendedStroke },
   { label: 'Warehouse 11 Stub (deferred)', fill: MAP_COLORS.stubFill, stroke: MAP_COLORS.stubStroke, dashed: true },
 ];

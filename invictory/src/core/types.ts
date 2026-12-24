@@ -211,3 +211,26 @@ export interface BayCapacityResult {
   readonly overflowDiscouraged: boolean;
   readonly warning?: string;
 }
+
+export interface OriginPreset {
+  readonly id: string;
+  readonly label: string;
+  readonly point: Point;
+}
+
+export interface RecommendationQuery {
+  readonly origin: string | Point;
+  readonly patternId: StackingPatternId;
+  readonly minRequiredUnits: number;
+  readonly includeOverflowEndCap: boolean;
+  readonly includeHeldOverflow: boolean;
+  readonly limit: number;
+}
+
+export interface BayRecommendation {
+  readonly bay: Bay;
+  readonly distanceSpans: number;
+  readonly viaCorridor: string;
+  readonly capacity: BayCapacityResult;
+  readonly needsOverflow: boolean;
+}

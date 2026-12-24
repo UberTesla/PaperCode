@@ -11,7 +11,7 @@ These rules apply across the PaperCode repository.
 - **Hardware Isolation:** Keep display and platform drivers decoupled behind `src/hal/` interfaces. Keep the `T5-ePaper-S3-Pro` hardware build target intact and unaffected when working on `emulator/`.
 - **Scope Discipline:** Keep emulator code isolated under `emulator/` and preserve existing firmware behavior outside explicitly requested changes.
 
-## InVictory Branch Rules (`feat/invictory-v0.1`)
+## InVictory Branch Rules (`feat/invictory`)
 
 - **Separation of Concerns:** Keep project scope, specs, and domain data in separate files (`./docs/v0.1-spec.md`, `./invictory/src/data/warehouse-config.json`). Do not bloat `AGENTS.md`.
 - **Branch Isolation:** Do not rename or modify unrelated PaperCode files or manifests while InVictory lives on this branch. Keep all InVictory app code isolated under `./invictory/`.
